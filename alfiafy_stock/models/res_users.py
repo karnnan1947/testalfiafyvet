@@ -41,6 +41,8 @@ class ResUsers(models.Model):
 
     def write(self, vals):
         res = super().write(vals)
-        if {'property_warehouse_id', 'visible_stock_warehouse_ids', 'group_ids'} & set(vals):
+        # Skip empty/virtual recordsets (e.g., onchange calls from mail._compute_notification_type)
+        # because ir.access._clear_caches() calls env.invalidate_all() and wipes unsaved onchange state.
+        if any(self.ids) and ({'property_warehouse_id', 'visible_stock_warehouse_ids', 'group_ids'} & set(vals)):
             self.env['ir.access'].sudo()._clear_caches()
         return res

@@ -269,6 +269,17 @@ class TestAlfiafyStock(TransactionCase):
         self.assertFalse(QuantMgr.search([('location_id', '=', self.branch1.lot_stock_id.id)]))
 
         admin = self.env.ref('base.user_admin')
+        # Replicate UI onchange (notification_type depends on all_group_ids and triggers an
+        # empty-recordset write() on group_ids); group_stock_all_branches must NOT snap back.
+        admin.group_ids = [Command.link(all_branches_grp.id)]
+        new_gids = [gid for gid in admin.group_ids.ids if gid != all_branches_grp.id]
+        onchange_res = admin.onchange(
+            {'group_ids': [Command.set(new_gids)]},
+            ['group_ids'],
+            {'group_ids': {'fields': {}}, 'notification_type': {}},
+        )
+        self.assertNotIn('group_ids', onchange_res.get('value', {}))
+
         admin.group_ids = [Command.unlink(all_branches_grp.id)]
         self.env.invalidate_all()
         self.assertNotIn(all_branches_grp, admin.all_group_ids)
