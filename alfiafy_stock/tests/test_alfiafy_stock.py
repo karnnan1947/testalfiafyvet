@@ -189,24 +189,34 @@ class TestAlfiafyStock(TransactionCase):
         self.assertIn(self.branch2_user.partner_id, mail2.recipient_ids)
         self.assertNotIn(self.branch1_user.partner_id, mail2.recipient_ids)
 
-    # 7. scrap restricted to the Stock Manager
+    # 7. scrap restricted to management / approved requests, with mandatory reason
     def test_07_scrap_manager_only(self):
-        def scrap(user):
-            return self.env['stock.move'].with_user(user).create({
+        Tag = self.env['stock.scrap.reason.tag']
+        reason = Tag.search([('name', '=', 'Expired')], limit=1) or Tag.create({'name': 'Expired'})
+
+        def scrap(user, with_reason=True):
+            vals = {
                 'product_id': self.product.id, 'product_uom_qty': 1, 'quantity': 1,
                 'location_id': self.branch1.lot_stock_id.id,
                 'location_dest_id': self.company.scrap_location_id.id or self.env.ref('stock.stock_location_scrapped').id,
                 'is_scrap': True,
-            })
+            }
+            if with_reason:
+                vals['scrap_reason_tag_ids'] = [Command.set([reason.id])]
+            return self.env['stock.move'].with_user(user).create(vals)
+
         with self.assertRaises(AccessError):
             scrap(self.branch1_user).action_scrap()
+        # Even a Stock Manager cannot scrap without a reason
+        with self.assertRaisesRegex(UserError, 'Scrap Reason'):
+            scrap(self.manager, with_reason=False).action_scrap()
         move = scrap(self.manager)
         move.action_scrap()
         self.assertEqual(move.state, 'done')
-        manager_group = self.env.ref('stock.group_stock_manager')
+        stock_user_group = self.env.ref('stock.group_stock_user')
         for xmlid in ('stock.stock_scrapped_moves_action', 'stock.action_scrap_picking',
                       'stock.action_scrap_lot', 'stock.menu_stock_scrap'):
-            self.assertEqual(self.env.ref(xmlid).group_ids, manager_group, xmlid)
+            self.assertEqual(self.env.ref(xmlid).group_ids, stock_user_group, xmlid)
 
     # 8. branch-wise stock visibility control (BRD 1.5 #5)
     def test_08_branch_visibility(self):
@@ -234,6 +244,8 @@ class TestAlfiafyStock(TransactionCase):
 
         # All-branches group grant: sees main_wh, branch1, and branch2 (valuation still blocked)
         all_branches_grp = self.env.ref('alfiafy_stock.group_stock_all_branches')
+        stock_user_grp = self.env.ref('stock.group_stock_user')
+        self.assertNotIn(stock_user_grp, all_branches_grp.implied_ids)
         self.branch2_user.group_ids = [Command.link(all_branches_grp.id)]
         self.env.invalidate_all()
         self.assertTrue(Quant.search([('location_id', '=', self.branch1.lot_stock_id.id)]))
@@ -242,11 +254,25 @@ class TestAlfiafyStock(TransactionCase):
         with self.assertRaises(AccessError):
             self.env['product.value'].with_user(self.branch2_user).search([], limit=1)
 
-        # Stock Manager automatically sees all branches
+        # Stock Manager does NOT get forced into group_stock_all_branches:
+        # disabling View All Branches Stock stays disabled even on Stock Managers / admin.
         QuantMgr = self.env['stock.quant'].with_user(self.manager)
+        self.assertFalse(self.manager.can_view_all_branches_stock)
+        self.assertFalse(QuantMgr.search([('location_id', '=', self.branch1.lot_stock_id.id)]))
+        self.manager.group_ids = [Command.link(all_branches_grp.id)]
+        self.env.invalidate_all()
+        self.assertTrue(self.manager.can_view_all_branches_stock)
         self.assertTrue(QuantMgr.search([('location_id', '=', self.branch1.lot_stock_id.id)]))
-        self.assertTrue(QuantMgr.search([('location_id', '=', self.branch2.lot_stock_id.id)]))
-        self.assertTrue(QuantMgr.search([('location_id', '=', self.main_wh.lot_stock_id.id)]))
+        self.manager.group_ids = [Command.unlink(all_branches_grp.id)]
+        self.env.invalidate_all()
+        self.assertFalse(self.manager.can_view_all_branches_stock)
+        self.assertFalse(QuantMgr.search([('location_id', '=', self.branch1.lot_stock_id.id)]))
+
+        admin = self.env.ref('base.user_admin')
+        admin.group_ids = [Command.unlink(all_branches_grp.id)]
+        self.env.invalidate_all()
+        self.assertNotIn(all_branches_grp, admin.all_group_ids)
+        self.assertFalse(admin.can_view_all_branches_stock)
 
     # 9-13. Internal Transfer approval steps (sale_and_purchase_approvals_steps)
     def _internal_steps(self, *rows):
@@ -370,3 +396,101 @@ class TestAlfiafyStock(TransactionCase):
         approved.with_user(self.manager).button_approve_delivery()
         approved.with_user(self.storekeeper).action_dispatch_goods()
         self.assertEqual(approved.transfer_status, 'transit')
+
+    # 14-16. Scrap / Disposal Approval & Ministry of Environment tracking
+    def _create_scrap_move(self, user, qty=2, warehouse=None, reason=None):
+        warehouse = warehouse or self.branch1
+        vals = {
+            'product_id': self.product.id,
+            'product_uom_qty': qty,
+            'quantity': qty,
+            'location_id': warehouse.lot_stock_id.id,
+            'location_dest_id': (self.company.scrap_location_id.id
+                                 or self.env.ref('stock.stock_location_scrapped').id),
+            'is_scrap': True,
+        }
+        if reason:
+            vals['scrap_reason_tag_ids'] = [Command.set([reason.id])]
+        return self.env['stock.move'].with_user(user).create(vals)
+
+    def test_14_scrap_approval_steps_flow(self):
+        reason = self.env['stock.scrap.reason.tag'].create({'name': 'Damaged'})
+        ops = self._ops_manager()
+        self.env['approval.steps'].create([
+            {'type': 'scrap', 'sequence': 10, 'user_id': self.storekeeper.id, 'warehouse_id': self.branch1.id},
+            {'type': 'scrap', 'sequence': 20, 'user_id': ops.id, 'warehouse_id': self.branch1.id},
+        ])
+        move = self._create_scrap_move(self.branch1_user, qty=2, warehouse=self.branch1, reason=reason)
+        move_admin = move.with_env(self.env)
+
+        # Direct confirm blocked for both branch user and manager while approval steps apply
+        with self.assertRaises(AccessError):
+            move.action_scrap()
+        with self.assertRaisesRegex(UserError, 'Submit it for approval'):
+            move.with_user(self.manager).action_scrap()
+
+        # Submit for approval
+        move.action_submit_scrap_approval()
+        self.assertEqual((move_admin.state, move_admin.approval_status, move_admin.approval_step_sequence),
+                         ('to_approve', 'to_approve', 10))
+        self.assertEqual(self._approval_required(move_admin).user_id, self.storekeeper)
+        self.assertIn(move_admin, self.env['stock.move'].with_user(self.storekeeper).search([
+            ('is_scrap', '=', True), ('show_approve_button', '=', True)]))
+
+        # Non-approver cannot approve; step 10 approves -> advances to step 20
+        with self.assertRaises(AccessError):
+            move.with_user(ops).button_approve_scrap()
+        move.with_user(self.storekeeper).button_approve_scrap()
+        self.assertEqual((move_admin.state, move_admin.approval_step_sequence), ('to_approve', 20))
+        self.assertEqual(self._approval_required(move_admin).user_id, ops)
+
+        # Step 20 approves -> ready to confirm
+        move.with_user(ops).button_approve_scrap()
+        self.assertEqual((move_admin.state, move_admin.approval_status), ('draft', 'approved'))
+        self.assertEqual(move_admin.scrap_approved_by_id, ops)
+        self.assertTrue(move_admin.scrap_approved_date)
+
+        # Branch user confirms approved scrap
+        qty_before = self._qty(self.branch1)
+        move.action_scrap()
+        self.assertEqual(move_admin.state, 'done')
+        self.assertEqual(self._qty(self.branch1), qty_before - 2)
+
+    def test_15_scrap_rejection_with_reason(self):
+        reason = self.env['stock.scrap.reason.tag'].create({'name': 'Near Expiry'})
+        # Fallback mode (no scrap steps configured): routes to Stock Manager
+        self.env['approval.steps'].search([('type', '=', 'scrap')]).unlink()
+        move = self._create_scrap_move(self.branch1_user, qty=1, warehouse=self.branch1, reason=reason)
+        move_admin = move.with_env(self.env)
+        move.action_submit_scrap_approval()
+        self.assertEqual(move_admin.state, 'to_approve')
+        self.assertIn(self.manager, self._approval_required(move_admin).user_id)
+
+        action = move.with_user(self.manager).action_cancel_scrap_approval()
+        self.assertEqual(action['res_model'], 'approval.cancel.wizard')
+        wizard = self.env['approval.cancel.wizard'].with_user(self.manager).with_context(
+            action['context']).create({'reason': 'Obtain Ministry permit first'})
+        wizard.action_confirm_cancel()
+
+        self.assertEqual((move_admin.state, move_admin.approval_status), ('cancel', 'cancelled'))
+        self.assertTrue(any('Obtain Ministry permit first' in (m.body or '') for m in move_admin.message_ids))
+        with self.assertRaisesRegex(UserError, 'rejected/cancelled'):
+            move.with_user(self.manager).action_scrap()
+
+    def test_16_scrap_mandatory_reason_and_env_fields(self):
+        move = self._create_scrap_move(self.branch1_user, qty=1, warehouse=self.branch1, reason=None)
+        with self.assertRaisesRegex(UserError, 'Scrap Reason'):
+            move.action_submit_scrap_approval()
+
+        Tag = self.env['stock.scrap.reason.tag']
+        reason = Tag.search([('name', '=', 'Expired')], limit=1) or Tag.create({'name': 'Expired'})
+        move.write({
+            'scrap_reason_tag_ids': [Command.set([reason.id])],
+            'env_permit_no': 'MW 0481/2026',
+            'disposal_agency': 'United for Waste Treatment',
+            'disposal_weight_kg': 5.0,
+            'disposal_date': fields.Date.today(),
+        })
+        self.assertEqual(move.env_permit_no, 'MW 0481/2026')
+        self.assertEqual(move.disposal_weight_kg, 5.0)
+        self.assertEqual(move.with_user(self.manager).scrap_value, 100.0)

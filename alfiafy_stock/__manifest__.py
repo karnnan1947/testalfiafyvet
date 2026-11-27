@@ -31,6 +31,7 @@ BRD 1.5 points #14, #15, #16, #18, #19, #20 and #28:
     'license': 'OPL-1',
     'depends': [
         'stock',
+        'mail',
         'alfiafy_product_base',
         'purchase',
         'product_expiry',

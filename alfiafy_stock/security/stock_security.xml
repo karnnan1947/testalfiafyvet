@@ -1,34 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Branch-wise stock visibility control (BRD 1.5 #5) -->
-    <record id="group_stock_all_branches" model="res.groups">
-        <field name="name">View All Branches Stock</field>
-        <field name="implied_ids" eval="[Command.link(ref('stock.group_stock_user'))]"/>
-        <field name="user_ids" eval="[Command.link(ref('base.user_root')), Command.link(ref('base.user_admin'))]"/>
-    </record>
-    <record id="stock.group_stock_manager" model="res.groups">
-        <field name="implied_ids" eval="[Command.link(ref('alfiafy_stock.group_stock_all_branches'))]"/>
-    </record>
+    <data noupdate="0">
+        <!-- Branch-wise stock visibility control (BRD 1.5 #5) -->
+        <record id="res_groups_privilege_stock_branch_visibility" model="res.groups.privilege">
+            <field name="name">Branch Stock Visibility</field>
+            <field name="category_id" ref="base.module_category_supply_chain"/>
+        </record>
 
-    <!-- Stock disposal (scrap) restricted to the Stock Manager -->
-    <record id="stock.stock_scrapped_moves_action" model="ir.actions.act_window">
-        <field name="group_ids" eval="[Command.set([ref('stock.group_stock_manager')])]"/>
-    </record>
-    <record id="stock.action_scrap_picking" model="ir.actions.server">
-        <field name="group_ids" eval="[Command.set([ref('stock.group_stock_manager')])]"/>
-    </record>
-    <record id="stock.action_scrap_lot" model="ir.actions.server">
-        <field name="group_ids" eval="[Command.set([ref('stock.group_stock_manager')])]"/>
-    </record>
-    <record id="stock.menu_stock_scrap" model="ir.ui.menu">
-        <field name="group_ids" eval="[Command.set([ref('stock.group_stock_manager')])]"/>
-    </record>
+        <record id="group_stock_all_branches" model="res.groups">
+            <field name="name">View All Branches Stock</field>
+            <field name="privilege_id" ref="res_groups_privilege_stock_branch_visibility"/>
+            <field name="implied_ids" eval="[Command.set([])]"/>
+        </record>
 
-    <!-- Reporting menu and Stock by Location visible to Inventory Users (valuation/performance menus remain restricted) -->
-    <record id="stock.menu_warehouse_report" model="ir.ui.menu">
-        <field name="group_ids" eval="[Command.link(ref('stock.group_stock_user'))]"/>
-    </record>
-    <record id="stock.menu_valuation" model="ir.ui.menu">
-        <field name="group_ids" eval="[Command.link(ref('stock.group_stock_user'))]"/>
-    </record>
+        <!-- Ensure Stock Managers do not force-imply View All Branches Stock so
+             administrators/managers can have branch visibility disabled independently. -->
+        <record id="stock.group_stock_manager" model="res.groups">
+            <field name="implied_ids" eval="[Command.unlink(ref('alfiafy_stock.group_stock_all_branches'))]"/>
+        </record>
+
+        <!-- Branch/warehouse users can raise Scrap Disposal Requests; confirmation
+             is guarded by approval / Stock Manager rules on stock.move. -->
+        <record id="stock.stock_scrapped_moves_action" model="ir.actions.act_window">
+            <field name="group_ids" eval="[Command.set([ref('stock.group_stock_user')])]"/>
+        </record>
+        <record id="stock.action_scrap_picking" model="ir.actions.server">
+            <field name="group_ids" eval="[Command.set([ref('stock.group_stock_user')])]"/>
+        </record>
+        <record id="stock.action_scrap_lot" model="ir.actions.server">
+            <field name="group_ids" eval="[Command.set([ref('stock.group_stock_user')])]"/>
+        </record>
+        <record id="stock.menu_stock_scrap" model="ir.ui.menu">
+            <field name="group_ids" eval="[Command.set([ref('stock.group_stock_user')])]"/>
+        </record>
+
+        <!-- Reporting menu and Stock by Location visible to Inventory Users (valuation/performance menus remain restricted) -->
+        <record id="stock.menu_warehouse_report" model="ir.ui.menu">
+            <field name="group_ids" eval="[Command.link(ref('stock.group_stock_user'))]"/>
+        </record>
+        <record id="stock.menu_valuation" model="ir.ui.menu">
+            <field name="group_ids" eval="[Command.link(ref('stock.group_stock_user'))]"/>
+        </record>
+    </data>
+
+    <data noupdate="1">
+        <record id="group_stock_all_branches" model="res.groups">
+            <field name="user_ids" eval="[Command.link(ref('base.user_root')), Command.link(ref('base.user_admin'))]"/>
+        </record>
+    </data>
 </odoo>

@@ -16,6 +16,10 @@ class TestCostRestriction(TransactionCase):
             cls.env, login='rca_manager', name='Cost Manager',
             groups='base.group_user,sales_team.group_sale_salesman_all_leads,stock.group_stock_manager,'
                    'restricted_cost_access.group_manager_cost')
+        if 'property_warehouse_id' in cls.salesman._fields:
+            wh = cls.env.ref('stock.warehouse0', raise_if_not_found=False) or cls.env['stock.warehouse'].search([], limit=1)
+            if wh:
+                (cls.salesman | cls.manager).property_warehouse_id = wh.id
         cls.product = cls.env['product.product'].create({
             'name': 'RCA test product', 'type': 'consu', 'is_storable': True,
             'standard_price': 50.0, 'list_price': 100.0,

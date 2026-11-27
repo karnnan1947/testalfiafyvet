@@ -13,7 +13,7 @@ class ResUsers(models.Model):
         string="Additional Visible Stock Warehouses",
         help="Other branches or the main warehouse whose on-hand stock this user "
              "may see in addition to their Default Warehouse. Ignored when "
-             "'View All Branches Stock' or Inventory Administrator is enabled.",
+             "'View All Branches Stock' is enabled.",
     )
     can_view_all_branches_stock = fields.Boolean(
         string="Can View All Branches Stock",

@@ -27,16 +27,15 @@ class ApprovalSteps(models.Model):
         ('purchase', 'Purchase'),
         ('delivery', 'Delivery'),
         ('internal_transfer', 'Internal Transfer'),
+        ('scrap', 'Scrap / Disposal'),
     ], string='Type', required=True)
-    # Internal Transfer steps only: limit the step to transfers dispatched from
-    # this warehouse (the transfer's source location). Blank = every internal
-    # transfer of the company, whatever its value.
+    # Internal Transfer & Scrap steps: limit the step to moves/transfers leaving
+    # this warehouse. Blank = every internal transfer / scrap of the company.
     warehouse_id = fields.Many2one(
         'stock.warehouse', string='Source Warehouse',
         domain="[('company_id', '=', company_id)]",
-        help="Internal Transfer steps only: the step applies to transfers "
-             "leaving this warehouse. Leave empty to apply it to every "
-             "internal transfer.")
+        help="Internal Transfer and Scrap / Disposal steps: applies to stock "
+             "leaving this warehouse. Leave empty to apply to all warehouses.")
     # Must be 1 or more. 0 is reserved: it is the value an order carries when
     # it is not in an approval chain at all, so a step numbered 0 could never
     # be told apart from "no approval in progress".
@@ -117,8 +116,11 @@ class ApprovalSteps(models.Model):
         for rec in self:
             if rec.type != 'purchase':
                 rec.waiver_mechanism = False
-            if rec.type != 'internal_transfer':
+            if rec.type not in ('internal_transfer', 'scrap'):
                 rec.warehouse_id = False
+            if rec.type in ('internal_transfer', 'scrap'):
+                rec.amount_operator = False
+                rec.amount_value = 0.0
 
     @api.depends('company_id.currency_id')
     def _compute_currency(self):
@@ -169,9 +171,9 @@ class ApprovalSteps(models.Model):
                      'margin_operator', 'margin_value', 'logic_operator')
     def _check_sale_criteria_required(self):
         for rec in self:
-            # Internal transfers need approval whatever their value: no
-            # Amount condition (optionally narrowed by Source Warehouse).
-            if rec.type == 'internal_transfer':
+            # Internal transfers and Scrap steps need approval without requiring
+            # an Amount condition (optional Source Warehouse / optional Amount).
+            if rec.type in ('internal_transfer', 'scrap'):
                 continue
             if rec.type in ('purchase', 'delivery'):
                 if not rec.amount_operator:
@@ -255,6 +257,27 @@ class ApprovalSteps(models.Model):
             return False
         return not self.warehouse_id or picking.location_id.warehouse_id == self.warehouse_id
 
+    def _matches_scrap_move(self, move):
+        """Return True if this Scrap / Disposal step applies to the given
+        scrap stock.move (optional Source Warehouse and optional scrap value)."""
+        self.ensure_one()
+        if self.type != 'scrap' or not move.is_scrap:
+            return False
+        if self.warehouse_id and move.location_id.warehouse_id != self.warehouse_id:
+            return False
+        if not self.amount_operator:
+            return True
+        qty = move.quantity or move.product_uom_qty
+        cost = move.product_id.with_company(move.company_id).standard_price
+        value = abs(qty * cost)
+        company_currency = move.company_id.currency_id
+        to_currency = self.currency_id or company_currency
+        if company_currency and to_currency and company_currency != to_currency:
+            value = company_currency._convert(
+                value, to_currency, move.company_id, fields.Date.context_today(self)
+            )
+        return OPERATOR_FUNCS[self.amount_operator](value, self.amount_value)
+
     # ------------------------------------------------------------------
     # Human readable condition
     # ------------------------------------------------------------------
@@ -299,6 +322,21 @@ class ApprovalSteps(models.Model):
             if self.warehouse_id:
                 return _("Internal Transfers from %s", self.warehouse_id.name)
             return _("All Internal Transfers")
+
+        if self.type == 'scrap':
+            base_label = (
+                _("Scrap from %s", self.warehouse_id.name)
+                if self.warehouse_id
+                else _("All Scraps")
+            )
+            if self.amount_operator:
+                return _("%(base)s (Value %(op)s %(value)s %(currency)s)") % {
+                    'base': base_label,
+                    'op': self.amount_operator,
+                    'value': self.amount_value,
+                    'currency': currency,
+                }
+            return base_label
 
         if self.type != 'sale':
             return amount_part()

@@ -1,17 +1,174 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Only the Stock Manager can validate a scrap (write-off) -->
+    <!-- Scrap / Disposal Approval Workflow & Ministry of Environment Tracking -->
     <record id="view_scrap_move_form_alfiafy_stock" model="ir.ui.view">
         <field name="name">stock.scrap.move.form.alfiafy.stock</field>
         <field name="model">stock.move</field>
         <field name="inherit_id" ref="stock.view_scrap_move_form"/>
         <field name="arch" type="xml">
+            <xpath expr="//header/field[@name='state']" position="attributes">
+                <attribute name="statusbar_visible">draft,to_approve,done</attribute>
+            </xpath>
+            <xpath expr="//header/button[@name='action_scrap']" position="before">
+                <field name="can_submit_scrap_approval" invisible="1"/>
+                <field name="can_confirm_scrap" invisible="1"/>
+                <field name="show_approve_button" invisible="1"/>
+                <field name="approval_status" invisible="1"/>
+                <button name="action_submit_scrap_approval"
+                        type="object"
+                        string="Submit for Approval"
+                        class="btn-primary"
+                        groups="stock.group_stock_user"
+                        invisible="not can_submit_scrap_approval"/>
+                <button name="button_approve_scrap"
+                        type="object"
+                        string="Approve"
+                        class="btn-primary"
+                        groups="base.group_user"
+                        invisible="not show_approve_button"/>
+                <button name="action_cancel_scrap_approval"
+                        type="object"
+                        string="Reject / Cancel"
+                        class="btn-danger"
+                        invisible="state != 'to_approve'"/>
+            </xpath>
             <xpath expr="//header/button[@name='action_scrap']" position="attributes">
-                <attribute name="groups">stock.group_stock_manager</attribute>
+                <attribute name="invisible">state in ('done', 'cancel', 'to_approve') or not can_confirm_scrap</attribute>
+            </xpath>
+
+            <xpath expr="//footer/button[@name='action_scrap']" position="before">
+                <button name="action_submit_scrap_approval"
+                        type="object"
+                        string="Submit for Approval"
+                        class="btn-primary"
+                        groups="stock.group_stock_user"
+                        invisible="not can_submit_scrap_approval"/>
+                <button name="button_approve_scrap"
+                        type="object"
+                        string="Approve"
+                        class="btn-primary"
+                        groups="base.group_user"
+                        invisible="not show_approve_button"/>
+                <button name="action_cancel_scrap_approval"
+                        type="object"
+                        string="Reject / Cancel"
+                        class="btn-danger"
+                        invisible="state != 'to_approve'"/>
             </xpath>
             <xpath expr="//footer/button[@name='action_scrap']" position="attributes">
-                <attribute name="groups">stock.group_stock_manager</attribute>
+                <attribute name="invisible">state in ('done', 'cancel', 'to_approve') or not can_confirm_scrap</attribute>
+            </xpath>
+
+            <!-- Lock fields during approval and require Scrap Reason -->
+            <xpath expr="//field[@name='product_id']" position="attributes">
+                <attribute name="readonly">state in ('to_approve', 'done', 'cancel')</attribute>
+            </xpath>
+            <xpath expr="//label[@for='quantity']" position="attributes">
+                <attribute name="readonly">state in ('to_approve', 'done', 'cancel')</attribute>
+            </xpath>
+            <xpath expr="//field[@name='quantity']" position="attributes">
+                <attribute name="readonly">state in ('to_approve', 'done', 'cancel')</attribute>
+            </xpath>
+            <xpath expr="//field[@name='uom_id']" position="attributes">
+                <attribute name="readonly">state in ('to_approve', 'done', 'cancel')</attribute>
+            </xpath>
+            <xpath expr="//field[@name='lot_ids']" position="attributes">
+                <attribute name="readonly">state in ('to_approve', 'done', 'cancel')</attribute>
+            </xpath>
+            <xpath expr="//field[@name='scrap_reason_tag_ids']" position="attributes">
+                <attribute name="readonly">state in ('to_approve', 'done', 'cancel')</attribute>
+                <attribute name="required">is_scrap</attribute>
+            </xpath>
+            <xpath expr="//field[@name='location_id'][1]" position="attributes">
+                <attribute name="readonly">state in ('to_approve', 'done', 'cancel')</attribute>
+            </xpath>
+            <xpath expr="//field[@name='location_dest_id']" position="attributes">
+                <attribute name="readonly">state in ('to_approve', 'done', 'cancel')</attribute>
+            </xpath>
+            <xpath expr="//field[@name='should_replenish_scrapped']" position="attributes">
+                <attribute name="readonly">state in ('to_approve', 'done', 'cancel')</attribute>
+            </xpath>
+
+            <xpath expr="//sheet/group" position="before">
+                <span class="badge text-bg-warning float-end" invisible="approval_status != 'to_approve'">
+                    Waiting Approval
+                </span>
+                <span class="badge text-bg-success float-end" invisible="approval_status != 'approved'">
+                    Approved
+                </span>
+                <span class="badge text-bg-danger float-end" invisible="approval_status != 'cancelled'">
+                    Rejected
+                </span>
+            </xpath>
+
+            <xpath expr="//sheet/group" position="after">
+                <group>
+                    <group string="Approval Details" invisible="not approval_status">
+                        <field name="scrap_submitted_by_id"/>
+                        <field name="scrap_approved_by_id" invisible="not scrap_approved_by_id"/>
+                        <field name="scrap_approved_date" invisible="not scrap_approved_date"/>
+                        <field name="scrap_value" groups="stock.group_stock_manager"/>
+                    </group>
+                    <group string="Ministry of Environment Disposal" invisible="not is_scrap">
+                        <field name="env_permit_no" readonly="state in ('done', 'cancel')"/>
+                        <field name="disposal_agency" readonly="state in ('done', 'cancel')"/>
+                        <field name="disposal_weight_kg" readonly="state in ('done', 'cancel')"/>
+                        <field name="disposal_date" readonly="state in ('done', 'cancel')"/>
+                    </group>
+                </group>
+            </xpath>
+
+            <xpath expr="//sheet" position="after">
+                <chatter invisible="not is_scrap"/>
             </xpath>
         </field>
     </record>
+
+    <record id="view_scrap_move_list_alfiafy_stock" model="ir.ui.view">
+        <field name="name">stock.scrap.move.list.alfiafy.stock</field>
+        <field name="model">stock.move</field>
+        <field name="inherit_id" ref="stock.view_scrap_move_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='state']" position="before">
+                <field name="scrap_reason_tag_ids" widget="many2many_tags" options="{'color_field': 'color'}" optional="show"/>
+                <field name="env_permit_no" optional="hide"/>
+                <field name="disposal_weight_kg" optional="hide"/>
+                <field name="approval_status" widget="badge" optional="show"
+                       decoration-warning="approval_status == 'to_approve'"
+                       decoration-success="approval_status == 'approved'"
+                       decoration-danger="approval_status == 'cancelled'"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_move_search_alfiafy_stock_scrap" model="ir.ui.view">
+        <field name="name">stock.move.search.alfiafy.stock.scrap</field>
+        <field name="model">stock.move</field>
+        <field name="inherit_id" ref="stock.view_move_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='scrapped']" position="after">
+                <filter string="Waiting Scrap Approval" name="waiting_scrap_approval"
+                        domain="[('is_scrap', '=', True), ('state', '=', 'to_approve')]"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_my_scrap_approvals" model="ir.actions.act_window">
+        <field name="name">Scrap Approvals</field>
+        <field name="res_model">stock.move</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_ids" eval="[
+            (5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('stock.view_scrap_move_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('stock.view_scrap_move_form')})
+        ]"/>
+        <field name="domain">[('is_scrap', '=', True), ('show_approve_button', '=', True)]</field>
+        <field name="context">{'default_is_scrap': True, 'from_scrap_menu': True}</field>
+    </record>
+
+    <menuitem id="menu_scrap_approvals"
+              name="Scrap Approvals"
+              parent="stock.menu_stock_warehouse_mgmt"
+              action="action_my_scrap_approvals"
+              sequence="42"/>
 </odoo>
