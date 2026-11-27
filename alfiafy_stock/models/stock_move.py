@@ -25,7 +25,7 @@ class StockMove(models.Model):
     _inherit = ['stock.move', 'mail.thread', 'mail.activity.mixin']
 
     state = fields.Selection(
-        selection_add=[('to_approve', 'To Approve'), ('assigned',)],
+        selection_add=[('to_approve', 'To Approve'), ('done',)],
         ondelete={'to_approve': 'set default'},
     )
     approval_status = fields.Selection([
@@ -156,6 +156,19 @@ class StockMove(models.Model):
     def _action_done(self, cancel_backorder=False):
         self._check_branch_transfer_limit()
         return super()._action_done(cancel_backorder=cancel_backorder)
+
+    def _recompute_state(self):
+        """Keep scrap moves in 'draft' until submitted/confirmed and protect 'to_approve'."""
+        if self.env.context.get('preserve_state'):
+            return
+        scrap_reset = self.filtered(
+            lambda m: m.is_scrap and m.state not in ('draft', 'to_approve', 'done', 'cancel')
+        )
+        if scrap_reset:
+            scrap_reset.state = 'draft'
+        other_moves = self.filtered(lambda m: not m.is_scrap and m.state != 'to_approve')
+        if other_moves:
+            return super(StockMove, other_moves)._recompute_state()
 
     # ------------------------------------------------------------------
     # Scrap Approval Workflow (BRD 1.5 #7 / Customization #20)

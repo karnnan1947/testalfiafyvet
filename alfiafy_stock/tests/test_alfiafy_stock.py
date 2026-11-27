@@ -505,3 +505,33 @@ class TestAlfiafyStock(TransactionCase):
         self.assertEqual(move.env_permit_no, 'MW 0481/2026')
         self.assertEqual(move.disposal_weight_kg, 5.0)
         self.assertEqual(move.with_user(self.manager).scrap_value, 100.0)
+
+        # Lot-tracked scrap stays in 'draft' (New), never jumping to 'assigned' (Available)
+        lot_product = self.env['product.product'].create({
+            'name': 'Lot Vaccine (test)',
+            'type': 'consu',
+            'is_storable': True,
+            'tracking': 'lot',
+        })
+        lot = self.env['stock.lot'].create({
+            'name': 'LOT-SCRAP-01',
+            'product_id': lot_product.id,
+        })
+        self.env['stock.quant']._update_available_quantity(lot_product, self.branch1.lot_stock_id, 5.0, lot_id=lot)
+        lot_scrap = self.env['stock.move'].with_user(self.branch1_user).create({
+            'product_id': lot_product.id,
+            'quantity': 1.0,
+            'lot_ids': [Command.set([lot.id])],
+            'scrap_reason_tag_ids': [Command.set([reason.id])],
+            'location_id': self.branch1.lot_stock_id.id,
+            'location_dest_id': (self.company.scrap_location_id.id
+                                 or self.env.ref('stock.stock_location_scrapped').id),
+            'is_scrap': True,
+        })
+        self.assertEqual(lot_scrap.state, 'draft')
+        lot_scrap.action_submit_scrap_approval()
+        self.assertEqual(lot_scrap.state, 'to_approve')
+        lot_scrap.with_user(self.manager).button_approve_scrap()
+        self.assertEqual((lot_scrap.state, lot_scrap.approval_status), ('draft', 'approved'))
+        lot_scrap.action_scrap()
+        self.assertEqual(lot_scrap.state, 'done')
