@@ -111,6 +111,13 @@ class ApprovalSteps(models.Model):
              "will require a Waiver Form to be submitted before it can "
              "proceed to approval.")
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if vals.get('type') in ('internal_transfer', 'scrap') and 'amount_operator' not in vals:
+                vals['amount_operator'] = False
+        return super().create(vals_list)
+
     @api.onchange('type')
     def _onchange_type_reset_waiver(self):
         for rec in self:
