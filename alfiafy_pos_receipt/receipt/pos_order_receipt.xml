@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <data>
+        <!--
+            The standard receipt is kept (other modules extend it) and hidden when
+            the register prints the Al Fiafy receipt: the data then has an `alf` key,
+            built in Python (receipt/pos_order_receipt.py) and in the POS
+            (static/src/app/utils/generate_printer_data.js).
+
+            These templates are also rendered by the POS (registerPythonTemplate):
+            use only expressions it can convert (no "x if c else y", no
+            .get(key, default)), and sizes in em / % so that they follow the
+            receipt width and font size of the printer.
+        -->
+        <template id="pos_order_receipt" inherit_id="point_of_sale.pos_order_receipt">
+            <xpath expr="//html[@id='pos-receipt']/div[1]" position="attributes">
+                <attribute name="t-if">not alf</attribute>
+            </xpath>
+            <xpath expr="//html[@id='pos-receipt']/div[1]" position="after">
+                <t t-if="alf" t-call="alfiafy_pos_receipt.alf_order_receipt"/>
+            </xpath>
+        </template>
+
+        <template id="alf_order_receipt">
+            <div class="alf-r" name="alf_receipt">
+                <style>
+                    #pos-receipt .alf-r { font-family: "DejaVu Sans", Verdana, Geneva, Tahoma, "Noto Naskh Arabic", Arial, sans-serif; font-size: 1em; line-height: 1.3; color: #000000; padding: 0 0.15em; }
+                    #pos-receipt .alf-r .alf-c { text-align: center; }
+                    #pos-receipt .alf-r img.alf-logo { display: block; margin: 0 auto 0.5em auto; max-width: 66% !important; max-height: 14em; }
+                    #pos-receipt .alf-r img.alf-mono { -webkit-filter: brightness(0); filter: brightness(0); }
+                    #pos-receipt .alf-r .alf-name { font-weight: bold; font-size: 1.45em; line-height: 1.15; margin-top: 0.15em; }
+                    #pos-receipt .alf-r .alf-ar-name { margin-top: 0.1em; }
+                    #pos-receipt .alf-r .alf-sub, #pos-receipt .alf-r .alf-branch { font-weight: bold; font-size: 1.1em; }
+                    #pos-receipt .alf-r .alf-pre { white-space: pre-line; }
+                    #pos-receipt .alf-r .alf-proforma { font-weight: bold; font-size: 1.3em; margin-top: 0.3em; }
+                    #pos-receipt .alf-r .alf-dash { height: 0; border-top: 2px dashed #000000; margin: 0.45em 0; }
+                    #pos-receipt .alf-r table { width: 100%; border-collapse: collapse; }
+                    #pos-receipt .alf-r .alf-info { margin: 0.35em 0; }
+                    #pos-receipt .alf-r .alf-info td { padding: 0.1em 0; vertical-align: top; }
+                    #pos-receipt .alf-r .alf-info td.alf-k { width: 34%; padding-right: 0.6em; font-weight: bold; }
+                    #pos-receipt .alf-r .alf-ar { display: block; font-size: 0.72em; font-weight: normal; line-height: 1.1; }
+                    #pos-receipt .alf-r .alf-ar-inl { font-size: 0.72em; font-weight: normal; }
+                    #pos-receipt .alf-r .alf-items { margin-top: 0.2em; border-bottom: 2px solid #000000; }
+                    #pos-receipt .alf-r .alf-items th { font-weight: bold; font-size: 0.95em; text-align: left; vertical-align: bottom; padding: 0.2em 0; border-bottom: 2px solid #000000; }
+                    #pos-receipt .alf-r .alf-items td { font-size: 0.95em; vertical-align: top; padding: 0.4em 0 0.35em 0; }
+                    #pos-receipt .alf-r .alf-items .alf-no { width: 9%; }
+                    #pos-receipt .alf-r .alf-items .alf-num { text-align: right; white-space: nowrap; padding-left: 0.6em; }
+                    #pos-receipt .alf-r .alf-items tr.alf-child td { padding-top: 0; font-size: 0.85em; }
+                    #pos-receipt .alf-r .alf-items tr.alf-child td.alf-item { padding-left: 0.8em; }
+                    #pos-receipt .alf-r .alf-small { font-size: 0.85em; }
+                    #pos-receipt .alf-r .alf-note { margin-top: 0.3em; white-space: pre-line; }
+                    #pos-receipt .alf-r .alf-totals { margin-top: 0.45em; }
+                    #pos-receipt .alf-r .alf-totals td { padding: 0.05em 0; white-space: nowrap; vertical-align: baseline; }
+                    #pos-receipt .alf-r .alf-totals td.alf-amt { text-align: right; padding-left: 0.6em; }
+                    #pos-receipt .alf-r .alf-totals tr.alf-subtotal td { font-size: 1.1em; }
+                    #pos-receipt .alf-r .alf-totals tr.alf-total td { font-size: 1.55em; font-weight: bold; }
+                    #pos-receipt .alf-r .alf-totals tr.alf-payment td { font-size: 0.95em; }
+                    #pos-receipt .alf-r .alf-terms { font-size: 0.88em; margin-top: 0.2em; white-space: pre-wrap; }
+                    #pos-receipt .alf-r .alf-terms-ar { direction: rtl; text-align: right; font-size: 0.95em; line-height: 1.45; margin-top: 0.4em; }
+                    #pos-receipt .alf-r img.alf-bc { display: block; width: 83% !important; margin: 0.6em auto 0.1em auto; }
+                    #pos-receipt .alf-r .alf-order { font-size: 0.98em; }
+                    #pos-receipt .alf-r table.alf-qr { width: auto; margin: 0.6em auto 0.4em auto; }
+                    #pos-receipt .alf-r .alf-qr td { vertical-align: middle; padding: 0 0.25em; }
+                    #pos-receipt .alf-r .alf-scan { display: inline-block; white-space: nowrap; font-weight: bold; font-size: 1.43em; letter-spacing: 0.5px; -webkit-writing-mode: vertical-rl; writing-mode: vertical-rl; -webkit-transform: rotate(180deg); transform: rotate(180deg); }
+                    #pos-receipt .alf-r .alf-qr img { width: 8.1em !important; height: 8.1em !important; max-width: none !important; }
+                    #pos-receipt .alf-r .alf-thanks { font-weight: bold; font-size: 1.02em; margin-top: 0.4em; }
+                    #pos-receipt .alf-r .alf-tiny { font-size: 0.86em; }
+                </style>
+
+                <!-- Store / counter -->
+                <div class="alf-c" name="alf_header">
+                    <img t-if="alf['logo']" t-att-src="alf['logo']" t-att-class="alf['mono_logo'] and 'alf-logo alf-mono' or 'alf-logo'" alt=""/>
+                    <div t-if="alf['company_name']" class="alf-name" t-out="alf['company_name']"/>
+                    <div t-if="alf['company_name_ar']" class="alf-ar-name" dir="rtl" t-out="alf['company_name_ar']"/>
+                    <div t-if="alf['subtitle']" class="alf-sub" t-out="alf['subtitle']"/>
+                    <div t-if="alf['branch_name']" class="alf-branch" t-out="alf['branch_name']"/>
+                    <div t-if="alf['address']" t-out="alf['address']"/>
+                    <div t-if="alf['phone']">Tel: <t t-out="alf['phone']"/></div>
+                    <div t-if="alf['email']" t-out="alf['email']"/>
+                    <div t-if="alf['header']" class="alf-pre" t-out="alf['header']"/>
+                    <div t-if="order['state'] == 'draft'" class="alf-proforma">Pro forma receipt</div>
+                </div>
+                <div class="alf-dash"/>
+
+                <!-- Order info -->
+                <table class="alf-info" name="alf_order_info">
+                    <tbody>
+                        <tr>
+                            <td class="alf-k">Point of Sale</td>
+                            <td t-out="alf['pos_name']"/>
+                        </tr>
+                        <tr>
+                            <td class="alf-k">Customer / <span class="alf-ar-inl">العميل</span></td>
+                            <td><t t-if="alf['customer_name']" t-out="alf['customer_name']"/><t t-else="">—</t></td>
+                        </tr>
+                        <tr t-if="alf['customer_address']">
+                            <td class="alf-k">Address / <span class="alf-ar-inl">العنوان</span></td>
+                            <td t-out="alf['customer_address']"/>
+                        </tr>
+                        <tr>
+                            <td class="alf-k">Date &amp; Time /<span class="alf-ar">الوقت</span></td>
+                            <td t-out="alf['date']"/>
+                        </tr>
+                        <tr>
+                            <td class="alf-k">Receipt No. /<span class="alf-ar">رقم الفاتورة</span></td>
+                            <td t-out="alf['receipt_no']"/>
+                        </tr>
+                        <tr t-if="alf['payment_names']">
+                            <td class="alf-k">Payment /<span class="alf-ar">طريقة الدفع</span></td>
+                            <td t-out="alf['payment_names']"/>
+                        </tr>
+                        <tr t-if="alf['issued_by']">
+                            <td class="alf-k">Issued By /<span class="alf-ar">المسؤول</span></td>
+                            <td t-out="alf['issued_by']"/>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <!-- Items -->
+                <table class="alf-items" name="alf_lines">
+                    <thead>
+                        <tr>
+                            <th class="alf-no">No.<span class="alf-ar">رقم</span></th>
+                            <th>Item<span class="alf-ar">اسم الصنف</span></th>
+                            <th class="alf-num">Qty<span class="alf-ar">الكمية</span></th>
+                            <th t-if="not conditions['basic_receipt']" class="alf-num">Price<span class="alf-ar">السعر</span><t t-out="alf['currency_name']"/></th>
+                            <th t-if="not conditions['basic_receipt']" class="alf-num">Total<span class="alf-ar">الإجمالي</span><t t-out="alf['currency_name']"/></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <t t-foreach="lines" t-as="line">
+                            <tr t-if="not line['alf_skip']" t-att-class="line['alf_child'] and 'alf-child' or 'alf-line'">
+                                <td class="alf-no" t-out="line['alf_no']"/>
+                                <td class="alf-item">
+                                    <div t-out="line['alf_name']"/>
+                                    <div t-if="line['alf_uom']" class="alf-small" t-out="line['alf_uom']"/>
+                                    <div t-if="line['alf_discount'] and not conditions['basic_receipt']" class="alf-small">Discount <t t-out="line['alf_discount']"/>% / <span class="alf-ar-inl">خصم</span></div>
+                                    <t t-foreach="line['alf_lots']" t-as="lot">
+                                        <div class="alf-small" t-out="lot"/>
+                                    </t>
+                                    <div t-if="line['customer_note']" class="alf-small">Note: <t t-out="line['customer_note']"/></div>
+                                </td>
+                                <td class="alf-num" t-out="line['alf_qty']"/>
+                                <td t-if="not conditions['basic_receipt']" class="alf-num" t-out="line['alf_price']"/>
+                                <td t-if="not conditions['basic_receipt']" class="alf-num"><b t-out="line['alf_total']"/></td>
+                            </tr>
+                        </t>
+                    </tbody>
+                </table>
+                <div t-if="order.get('general_customer_note')" class="alf-note alf-small">
+                    <b>Note: </b><t t-out="order['general_customer_note']"/>
+                </div>
+
+                <!-- Totals -->
+                <table t-if="not conditions['basic_receipt']" class="alf-totals" name="alf_totals">
+                    <tbody>
+                        <tr class="alf-subtotal">
+                            <td>Sub Total / <span class="alf-ar-inl">المبلغ</span></td>
+                            <td class="alf-amt" t-out="alf['subtotal']"/>
+                        </tr>
+                        <tr t-if="alf['discount']" class="alf-subtotal">
+                            <td>Discount / <span class="alf-ar-inl">الخصم</span></td>
+                            <td class="alf-amt" t-out="alf['discount']"/>
+                        </tr>
+                        <tr t-if="alf['tax']" class="alf-subtotal">
+                            <td>Tax / <span class="alf-ar-inl">الضريبة</span></td>
+                            <td class="alf-amt" t-out="alf['tax']"/>
+                        </tr>
+                        <tr t-if="alf['rounding']" class="alf-subtotal">
+                            <td>Rounding / <span class="alf-ar-inl">التقريب</span></td>
+                            <td class="alf-amt" t-out="alf['rounding']"/>
+                        </tr>
+                        <tr class="alf-total">
+                            <td>TOTAL / <span class="alf-ar-inl">المبلغ النهائي</span></td>
+                            <td class="alf-amt" t-out="alf['total']"/>
+                        </tr>
+                        <t t-foreach="alf['payment_lines']" t-as="payment_line">
+                            <tr class="alf-payment">
+                                <td t-out="payment_line['name']"/>
+                                <td class="alf-amt" t-out="payment_line['amount']"/>
+                            </tr>
+                        </t>
+                        <tr t-if="alf['change']" class="alf-subtotal">
+                            <td>Change / <span class="alf-ar-inl">الباقي</span></td>
+                            <td class="alf-amt" t-out="alf['change']"/>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <!-- Terms & conditions -->
+                <t t-if="alf['terms'] or alf['terms_ar']">
+                    <div class="alf-dash"/>
+                    <div><b>TERMS &amp; CONDITIONS /</b> <span class="alf-ar-inl">الشروط والأحكام</span></div>
+                    <div t-if="alf['terms']" class="alf-terms" t-out="alf['terms']"/>
+                    <div t-if="alf['terms_ar']" class="alf-terms alf-terms-ar" dir="rtl" t-out="alf['terms_ar']"/>
+                </t>
+                <div class="alf-dash"/>
+
+                <!-- Barcode, QR code, thanks -->
+                <div class="alf-c" name="alf_barcode">
+                    <img t-if="alf['barcode']" class="alf-bc" t-att-src="alf['barcode']" alt=""/>
+                    <div t-if="alf['order_name']" class="alf-order">Order <t t-out="alf['order_name']"/></div>
+                </div>
+                <table t-if="alf['qr_code']" class="alf-qr" name="alf_qr_code">
+                    <tbody>
+                        <tr>
+                            <td><span class="alf-scan">Scan Here</span></td>
+                            <td><img t-att-src="alf['qr_code']" alt=""/></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="alf-c" name="alf_footer">
+                    <div t-if="alf['footer']" class="alf-pre alf-small" t-out="alf['footer']"/>
+                    <div t-if="alf['thanks']" class="alf-thanks" t-out="alf['thanks']"/>
+                    <div t-if="alf['thanks_ar']" class="alf-tiny" dir="rtl" t-out="alf['thanks_ar']"/>
+                    <div class="alf-tiny" t-out="alf['receipt_no']"/>
+                </div>
+            </div>
+        </template>
+    </data>
+</odoo>

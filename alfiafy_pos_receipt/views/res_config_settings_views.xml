@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_alfiafy_pos_receipt" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.alfiafy.pos.receipt</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="point_of_sale.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@id='pos_bills_and_receipts_section']" position="after">
+                <block title="Al Fiafy Receipt (80 mm, English / Arabic)" id="alf_receipt_section">
+                    <setting id="alf_receipt_enabled" string="Al Fiafy 80 mm Receipt"
+                             help="Print the bilingual Al Fiafy receipt on this register (printer, reprints, WhatsApp / e-mail receipts). Address, phone, e-mail and logo come from 'Customise info' above, or from the company.">
+                        <field name="pos_alf_receipt_enabled"/>
+                        <div class="content-group mt16" invisible="not pos_alf_receipt_enabled">
+                            <div class="row">
+                                <label for="pos_alf_receipt_company_name" string="Name" class="col-lg-4 o_light_label"/>
+                                <field name="pos_alf_receipt_company_name" class="col-lg-8"/>
+                            </div>
+                            <div class="row">
+                                <label for="pos_alf_receipt_company_name_ar" string="Name (Arabic)" class="col-lg-4 o_light_label"/>
+                                <field name="pos_alf_receipt_company_name_ar" class="col-lg-8"/>
+                            </div>
+                            <div class="row">
+                                <label for="pos_alf_receipt_subtitle" string="Line under the name" class="col-lg-4 o_light_label"/>
+                                <field name="pos_alf_receipt_subtitle" class="col-lg-8"/>
+                            </div>
+                            <div class="row">
+                                <label for="pos_alf_receipt_branch_name" string="Branch" class="col-lg-4 o_light_label"/>
+                                <field name="pos_alf_receipt_branch_name" class="col-lg-8" placeholder="e.g. Al Khor Branch"/>
+                            </div>
+                            <div class="row">
+                                <label for="pos_alf_receipt_mono_logo" string="Logo in black" class="col-lg-4 o_light_label"/>
+                                <field name="pos_alf_receipt_mono_logo" class="col-lg-8"/>
+                            </div>
+                        </div>
+                    </setting>
+                    <setting id="alf_receipt_qr_code" string="QR Code"
+                             help="Printed next to 'Scan Here': a custom link (website, Instagram, Google Maps, WhatsApp...) or the online receipt of the order."
+                             invisible="not pos_alf_receipt_enabled">
+                        <div class="content-group">
+                            <field name="pos_alf_receipt_qr_mode" widget="radio"/>
+                            <field name="pos_alf_receipt_qr_url" placeholder="https://..."
+                                   invisible="pos_alf_receipt_qr_mode != 'custom'"/>
+                        </div>
+                    </setting>
+                    <setting id="alf_receipt_terms" string="Terms &amp; Conditions"
+                             help="Printed in English and in Arabic; leave a text empty to hide it."
+                             invisible="not pos_alf_receipt_enabled">
+                        <div class="content-group">
+                            <field name="pos_alf_receipt_terms" placeholder="Terms &amp; conditions"/>
+                            <field name="pos_alf_receipt_terms_ar" placeholder="الشروط والأحكام"/>
+                        </div>
+                    </setting>
+                    <setting id="alf_receipt_thanks" string="Thank-you Line"
+                             help="Printed at the bottom of the receipt, in English and in Arabic."
+                             invisible="not pos_alf_receipt_enabled">
+                        <div class="content-group">
+                            <field name="pos_alf_receipt_thanks"/>
+                            <field name="pos_alf_receipt_thanks_ar"/>
+                        </div>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>
