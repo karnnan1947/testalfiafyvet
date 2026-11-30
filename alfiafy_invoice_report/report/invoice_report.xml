@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_invoice_alfiafy" model="ir.actions.report">
+        <field name="name">Al Fiafy Invoice (A4)</field>
+        <field name="model">account.move</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">alfiafy_invoice_report.report_invoice_alfiafy</field>
+        <field name="print_report_name">(object._get_report_base_filename() if hasattr(object, '_get_report_base_filename') else 'Invoice') + ' - Al Fiafy'</field>
+        <field name="paperformat_id" ref="alfiafy_invoice_report.paperformat_alfiafy_a4"/>
+        <field name="binding_model_id" ref="account.model_account_move"/>
+        <field name="binding_type">report</field>
+    </record>
+</odoo>

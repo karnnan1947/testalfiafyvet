@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Al Fiafy A4 invoice (English / Arabic) - same style as the Al Fiafy POS receipt -->
+    <template id="report_invoice_alfiafy_document">
+        <t t-set="o" t-value="o.with_context(lang=lang)"/>
+        <t t-set="company" t-value="o.company_id"/>
+        <!-- Edit these two lines to change the Arabic company name and the line under the name -->
+        <t t-set="company_name_ar" t-value="'الفيافي للرعاية البيطرية'"/>
+        <t t-set="company_sub" t-value="'Veterinary Care'"/>
+        <t t-set="cur" t-value="o.currency_id.name or 'QAR'"/>
+        <t t-set="lines" t-value="o.invoice_line_ids.sorted(key=lambda l: (l.sequence, l.id))"/>
+        <t t-set="product_lines" t-value="lines.filtered(lambda l: not l.display_type or l.display_type == 'product')"/>
+        <t t-set="has_disc" t-value="any(l.discount for l in product_lines)"/>
+        <t t-set="partner" t-value="o.partner_id"/>
+        <t t-set="paid" t-value="o.amount_total - o.amount_residual if o.state == 'posted' else 0.0"/>
+
+        <div class="header"><div class="alf-hdr-space"/></div>
+
+        <div class="article o_report_layout_standard" t-att-data-oe-model="o._name" t-att-data-oe-id="o.id" t-att-data-oe-lang="o.env.context.get('lang')">
+            <style>
+                .alf { font-family: "DejaVu Sans", Verdana, Arial, sans-serif; color: #111; font-size: 11.5px; line-height: 1.35; }
+                .alf table { border-collapse: collapse; width: 100%; }
+                .alf .ar { font-size: 9.5px; color: #333; font-weight: normal; }
+                .alf .ar-block { display: block; font-size: 9.5px; color: #333; font-weight: normal; }
+                .alf .green { color: #14700a; }
+                .alf .co-name { font-size: 22px; font-weight: bold; letter-spacing: .3px; color: #111; margin: 0; }
+                .alf .co-ar { font-size: 15px; font-weight: bold; color: #14700a; margin: 2px 0 0; }
+                .alf .co-sub { font-size: 12px; font-weight: bold; margin-top: 2px; }
+                .alf .co-info { font-size: 10.5px; color: #333; margin-top: 4px; }
+                .alf .doc-title { background: #14700a; color: #fff; text-align: center; font-size: 17px; font-weight: bold; padding: 7px 0; letter-spacing: 1px; }
+                .alf .doc-title .ar { color: #fff; font-size: 15px; font-weight: bold; }
+                .alf .dash { border-top: 1.5px dashed #000; margin: 10px 0; height: 0; }
+                .alf .info td { padding: 4px 6px; vertical-align: top; border-bottom: 1px solid #e3e3e3; }
+                .alf .info .lbl { font-weight: bold; width: 21%; white-space: nowrap; }
+                .alf .info .val { width: 29%; }
+                .alf .items th { background: #eef6e6; border-top: 2px solid #14700a; border-bottom: 2px solid #14700a; padding: 6px 6px; font-size: 11px; text-align: left; vertical-align: bottom; }
+                .alf .items td { padding: 6px 6px; border-bottom: 1px solid #d9d9d9; vertical-align: top; }
+                .alf .items .num { text-align: right; white-space: nowrap; }
+                .alf .items .no { width: 34px; }
+                .alf .items tr.section td { background: #f5f9f1; font-weight: bold; }
+                .alf .items tr.note td { font-style: italic; color: #444; }
+                .alf .totals td { padding: 5px 8px; }
+                .alf .totals .lbl { text-align: left; }
+                .alf .totals .amt { text-align: right; white-space: nowrap; }
+                .alf .totals .grand td { font-size: 17px; font-weight: bold; border-top: 2px solid #000; border-bottom: 2px solid #000; padding: 8px; }
+                .alf .totals .due td { font-weight: bold; color: #14700a; }
+                .alf .words { font-size: 10.5px; color: #333; margin-top: 6px; }
+                .alf .terms-h { font-weight: bold; font-size: 11.5px; margin-bottom: 3px; }
+                .alf .terms { font-size: 10px; color: #222; }
+                .alf .terms-ar { font-size: 11px; color: #222; text-align: right; direction: rtl; margin-top: 4px; }
+                .alf .sign td { width: 50%; padding: 0 12px; vertical-align: bottom; }
+                .alf .sign .line { border-top: 1px solid #000; margin-top: 46px; padding-top: 4px; text-align: center; font-size: 10.5px; }
+                .alf-footer { font-family: "DejaVu Sans", Verdana, Arial, sans-serif; font-size: 9.5px; color: #333; text-align: center; border-top: 1px solid #14700a; padding-top: 4px; }
+                .alf-footer b { color: #111; }
+            </style>
+
+            <div class="page alf">
+                <!-- company header -->
+                <div style="text-align:center;">
+                    <img t-if="company.logo" t-att-src="image_data_uri(company.logo)" style="max-height:120px; max-width:200px;" alt="Logo"/>
+                    <p class="co-name" t-out="(company.name or '').upper()"/>
+                    <p class="co-ar" t-out="company_name_ar"/>
+                    <div class="co-sub" t-out="company_sub"/>
+                    <div class="co-info">
+                        <t t-set="addr" t-value="', '.join([x for x in [company.street, company.street2, company.city, company.country_id.name] if x])"/>
+                        <span t-if="addr" t-out="addr"/>
+                        <br t-if="addr"/>
+                        <span t-if="company.phone">Tel: <t t-out="company.phone"/></span>
+                        <span t-if="company.phone and company.email"> &#160;|&#160; </span>
+                        <span t-if="company.email" t-out="company.email"/>
+                        <span t-if="company.website"> &#160;|&#160; <t t-out="company.website"/></span>
+                        <br t-if="company.vat"/>
+                        <span t-if="company.vat">CR / Tax No.: <t t-out="company.vat"/></span>
+                    </div>
+                </div>
+
+                <div class="dash"/>
+
+                <div class="doc-title">
+                    <t t-if="o.move_type == 'out_refund'">CREDIT NOTE &#160;/&#160; <span class="ar">إشعار دائن</span></t>
+                    <t t-elif="o.state == 'draft'">DRAFT INVOICE &#160;/&#160; <span class="ar">مسودة فاتورة</span></t>
+                    <t t-elif="o.state == 'cancel'">CANCELLED INVOICE &#160;/&#160; <span class="ar">فاتورة ملغاة</span></t>
+                    <t t-else="">INVOICE &#160;/&#160; <span class="ar">فاتورة</span></t>
+                </div>
+
+                <!-- invoice / customer information -->
+                <table class="info" style="margin-top:10px;">
+                    <tr>
+                        <td class="lbl">Customer / <span class="ar">العميل</span></td>
+                        <td class="val"><b t-out="partner.name"/></td>
+                        <td class="lbl">Invoice No. / <span class="ar">رقم الفاتورة</span></td>
+                        <td class="val"><b t-out="o.name if o.name and o.name != '/' else 'Draft'"/></td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">Address / <span class="ar">العنوان</span></td>
+                        <td class="val"><t t-out="', '.join([x for x in [partner.street, partner.city, partner.country_id.name] if x]) or '—'"/></td>
+                        <td class="lbl">Invoice Date / <span class="ar">التاريخ</span></td>
+                        <td class="val"><t t-if="o.invoice_date" t-out="o.invoice_date.strftime('%d/%m/%Y')"/><t t-else="">—</t></td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">Phone / <span class="ar">الهاتف</span></td>
+                        <td class="val"><t t-out="partner.phone or (partner.mobile if 'mobile' in partner._fields else False) or '—'"/></td>
+                        <td class="lbl">Due Date / <span class="ar">الاستحقاق</span></td>
+                        <td class="val"><t t-if="o.invoice_date_due" t-out="o.invoice_date_due.strftime('%d/%m/%Y')"/><t t-else="">—</t></td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">Payment Terms / <span class="ar">شروط الدفع</span></td>
+                        <td class="val"><t t-out="o.invoice_payment_term_id.name or 'Immediate'"/></td>
+                        <td class="lbl">Issued By / <span class="ar">المسؤول</span></td>
+                        <td class="val"><t t-out="o.invoice_user_id.name or '—'"/></td>
+                    </tr>
+                    <tr t-if="o.ref or o.invoice_origin">
+                        <td class="lbl">Reference / <span class="ar">المرجع</span></td>
+                        <td class="val"><t t-out="o.ref or ''"/></td>
+                        <td class="lbl">Source / <span class="ar">المصدر</span></td>
+                        <td class="val"><t t-out="o.invoice_origin or '—'"/></td>
+                    </tr>
+                </table>
+
+                <!-- items -->
+                <table class="items" style="margin-top:14px;">
+                    <thead>
+                        <tr>
+                            <th class="no">No.<span class="ar-block">رقم</span></th>
+                            <th>Item<span class="ar-block">اسم الصنف</span></th>
+                            <th class="num">Qty<span class="ar-block">الكمية</span></th>
+                            <th class="num">Price (<t t-out="cur"/>)<span class="ar-block">السعر</span></th>
+                            <th t-if="has_disc" class="num">Disc. %<span class="ar-block">الخصم</span></th>
+                            <th class="num">Total (<t t-out="cur"/>)<span class="ar-block">الإجمالي</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <t t-foreach="lines" t-as="line">
+                            <tr t-if="line.display_type == 'line_section'" class="section">
+                                <td t-att-colspan="6 if has_disc else 5" t-out="line.name"/>
+                            </tr>
+                            <tr t-elif="line.display_type == 'line_note'" class="note">
+                                <td/>
+                                <td t-att-colspan="5 if has_disc else 4" t-out="line.name"/>
+                            </tr>
+                            <tr t-elif="not line.display_type or line.display_type == 'product'">
+                                <td class="no" t-out="product_lines.ids.index(line.id) + 1"/>
+                                <td t-out="line.name or line.product_id.display_name"/>
+                                <td class="num" t-out="('%.2f' % line.quantity).rstrip('0').rstrip('.')"/>
+                                <td class="num" t-out="'{:,.2f}'.format(line.price_unit)"/>
+                                <td t-if="has_disc" class="num" t-out="('%.2f' % line.discount).rstrip('0').rstrip('.') if line.discount else '—'"/>
+                                <td class="num"><b t-out="'{:,.2f}'.format(line.price_subtotal)"/></td>
+                            </tr>
+                        </t>
+                    </tbody>
+                </table>
+
+                <!-- totals -->
+                <table style="margin-top:10px; page-break-inside:avoid;">
+                    <tr>
+                        <td style="width:52%; vertical-align:top; padding-right:16px;">
+                            <div class="words"><b>Amount in words:</b><br/><t t-out="o.currency_id.amount_to_text(o.amount_total)"/></div>
+                            <div t-if="o.name and o.name != '/'" style="margin-top:12px;">
+                                <img t-att-src="'/report/barcode/?barcode_type=%s&amp;value=%s&amp;width=%s&amp;height=%s&amp;humanreadable=1' % ('Code128', o.name, 520, 110)" style="width:230px; height:52px;" alt="Barcode"/>
+                            </div>
+                        </td>
+                        <td style="width:48%; vertical-align:top;">
+                            <table class="totals">
+                                <tr>
+                                    <td class="lbl">Sub Total / <span class="ar">المبلغ</span></td>
+                                    <td class="amt"><t t-out="'{:,.2f}'.format(o.amount_untaxed)"/> <t t-out="cur"/></td>
+                                </tr>
+                                <tr t-if="o.amount_tax">
+                                    <td class="lbl">Tax / <span class="ar">الضريبة</span></td>
+                                    <td class="amt"><t t-out="'{:,.2f}'.format(o.amount_tax)"/> <t t-out="cur"/></td>
+                                </tr>
+                                <tr class="grand">
+                                    <td class="lbl">TOTAL / <span class="ar" style="font-size:13px;color:#111;font-weight:bold;">المبلغ النهائي</span></td>
+                                    <td class="amt"><t t-out="'{:,.2f}'.format(o.amount_total)"/> <t t-out="cur"/></td>
+                                </tr>
+                                <tr t-if="paid">
+                                    <td class="lbl">Paid / <span class="ar">المدفوع</span></td>
+                                    <td class="amt"><t t-out="'{:,.2f}'.format(paid)"/> <t t-out="cur"/></td>
+                                </tr>
+                                <tr t-if="o.state == 'posted'" class="due">
+                                    <td class="lbl">Amount Due / <span class="ar" style="color:#14700a;">المبلغ المستحق</span></td>
+                                    <td class="amt"><t t-out="'{:,.2f}'.format(o.amount_residual)"/> <t t-out="cur"/></td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+
+                <div t-if="o.narration and str(o.narration).strip() not in ('', '&lt;p&gt;&lt;br&gt;&lt;/p&gt;')" style="margin-top:10px; font-size:10.5px;">
+                    <b>Notes / <span class="ar">ملاحظات</span>:</b>
+                    <div t-field="o.narration"/>
+                </div>
+
+                <div class="dash"/>
+
+                <!-- terms & conditions -->
+                <div style="page-break-inside:avoid;">
+                    <div class="terms-h">TERMS &amp; CONDITIONS / <span class="ar" style="font-size:11px;font-weight:bold;color:#111;">الشروط والأحكام</span></div>
+                    <div class="terms">Veterinary, pharmaceutical and supplement products can only be returned on the day of purchase with the original receipt, unopened and undamaged. Please check product condition and expiry date before purchase. Refrigerated items cannot be returned or exchanged.</div>
+                    <div class="terms-ar">يمكن إرجاع المنتجات البيطرية والدوائية والمكملات الغذائية في يوم الشراء فقط مع الإيصال الأصلي، على أن تكون غير مفتوحة وغير تالفة. يُرجى التحقق من حالة المنتج وتاريخ انتهاء الصلاحية قبل الشراء. لا يمكن إرجاع أو استبدال المنتجات المبرّدة.</div>
+                </div>
+
+                <!-- signatures -->
+                <table class="sign" style="margin-top:18px; page-break-inside:avoid;">
+                    <tr>
+                        <td><div class="line">Received By / <span class="ar">المستلم</span></div></td>
+                        <td><div class="line">Authorized Signature &amp; Stamp / <span class="ar">التوقيع والختم</span></div></td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+
+        <div class="footer alf-footer">
+            <div><b>THANK YOU FOR YOUR BUSINESS. WE APPRECIATE YOUR SUPPORT AND TRUST.</b> &#160; <span>شكراً لثقتكم ودعمكم</span></div>
+            <div><t t-out="o.name if o.name and o.name != '/' else ''"/> &#160;·&#160; Page <span class="page"/> / <span class="topage"/></div>
+        </div>
+    </template>
+
+    <template id="report_invoice_alfiafy">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-set="lang" t-value="o.partner_id.lang or o.env.lang"/>
+                <t t-call="alfiafy_invoice_report.report_invoice_alfiafy_document" t-lang="lang"/>
+            </t>
+        </t>
+    </template>
+</odoo>
