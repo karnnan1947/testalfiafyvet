@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="alfiafy_item_type_view_list" model="ir.ui.view">
+        <field name="name">alfiafy.item.type.list</field>
+        <field name="model">alfiafy.item.type</field>
+        <field name="arch" type="xml">
+            <list string="Item Types" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="name_ar"/>
+                <field name="is_cold_chain"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="alfiafy_item_type_view_search" model="ir.ui.view">
+        <field name="name">alfiafy.item.type.search</field>
+        <field name="model">alfiafy.item.type</field>
+        <field name="arch" type="xml">
+            <search string="Item Types">
+                <field name="name"/>
+                <field name="name_ar"/>
+                <filter string="Cold Chain" name="cold_chain" domain="[('is_cold_chain', '=', True)]"/>
+                <separator/>
+                <filter string="Archived" name="inactive" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="alfiafy_item_type_action" model="ir.actions.act_window">
+        <field name="name">Item Types</field>
+        <field name="res_model">alfiafy.item.type</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <menuitem id="alfiafy_item_type_menu"
+              name="Item Types"
+              parent="stock.menu_product_in_config_stock"
+              action="alfiafy_item_type_action"
+              sequence="45"/>
+</odoo>

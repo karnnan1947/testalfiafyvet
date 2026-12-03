@@ -53,6 +53,7 @@
                 <field name="manufacturer_id"/>
                 <field name="supplier_id"/>
                 <field name="target_species_ids"/>
+                <field name="vet_item_type"/>
             </xpath>
             <xpath expr="//filter[@name='group_by_categ_id']" position="after">
                 <filter string="Manufacturer" name="group_by_manufacturer" context="{'group_by': 'manufacturer_id'}"/>

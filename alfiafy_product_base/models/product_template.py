@@ -1,15 +1,6 @@
 # -*- coding: utf-8 -*-
 from odoo import fields, models
 
-VET_ITEM_TYPES = [
-    ('medicine', 'Medicine'),
-    ('vaccine', 'Vaccine / Biological'),
-    ('supplement', 'Feed Supplement'),
-    ('equipment', 'Equipment'),
-    ('instrument', 'Instrument'),
-    ('other', 'Other'),
-]
-
 DOSAGE_FORMS = [
     ('injection', 'Injection'),
     ('tablet', 'Tablet / Bolus'),
@@ -45,7 +36,8 @@ class ProductTemplate(models.Model):
     target_species_ids = fields.Many2many(
         'alfiafy.target.species', 'alfiafy_product_target_species_rel',
         'product_tmpl_id', 'species_id', string="Target Species")
-    vet_item_type = fields.Selection(VET_ITEM_TYPES, string="Item Type")
+    vet_item_type = fields.Many2one(
+        'alfiafy.item.type', string="Item Type", index='btree_not_null')
     dosage_form = fields.Selection(DOSAGE_FORMS, string="Dosage Form")
     strength = fields.Char(string="Strength / Concentration", help="e.g. 1% w/v, 200 mg/ml")
     storage_condition = fields.Selection(STORAGE_CONDITIONS, string="Storage Condition")

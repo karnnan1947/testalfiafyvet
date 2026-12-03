@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="item_type_medicine" model="alfiafy.item.type">
+            <field name="name">Medicine</field>
+            <field name="name_ar">دواء</field>
+            <field name="sequence">10</field>
+        </record>
+        <record id="item_type_vaccine" model="alfiafy.item.type">
+            <field name="name">Vaccine / Biological</field>
+            <field name="name_ar">لقاح / مستحضر حيوي</field>
+            <field name="sequence">20</field>
+            <field name="is_cold_chain" eval="True"/>
+        </record>
+        <record id="item_type_supplement" model="alfiafy.item.type">
+            <field name="name">Feed Supplement</field>
+            <field name="name_ar">مكمل غذائي</field>
+            <field name="sequence">30</field>
+        </record>
+        <record id="item_type_equipment" model="alfiafy.item.type">
+            <field name="name">Equipment</field>
+            <field name="name_ar">معدات</field>
+            <field name="sequence">40</field>
+        </record>
+        <record id="item_type_instrument" model="alfiafy.item.type">
+            <field name="name">Instrument</field>
+            <field name="name_ar">أداة</field>
+            <field name="sequence">50</field>
+        </record>
+        <record id="item_type_other" model="alfiafy.item.type">
+            <field name="name">Other</field>
+            <field name="name_ar">أخرى</field>
+            <field name="sequence">60</field>
+        </record>
+        <record id="item_type_fluids" model="alfiafy.item.type">
+            <field name="name">Fluids</field>
+            <field name="name_ar">محاليل وسوائل</field>
+            <field name="sequence">70</field>
+        </record>
+        <record id="item_type_medical_consumable" model="alfiafy.item.type">
+            <field name="name">Medical Consumable</field>
+            <field name="name_ar">مستهلكات طبية</field>
+            <field name="sequence">80</field>
+        </record>
+        <record id="item_type_pet_accessory" model="alfiafy.item.type">
+            <field name="name">Pet Accessory</field>
+            <field name="name_ar">مستلزمات الحيوانات الأليفة</field>
+            <field name="sequence">90</field>
+        </record>
+        <record id="item_type_hygiene" model="alfiafy.item.type">
+            <field name="name">Hygiene</field>
+            <field name="name_ar">نظافة وتعقيم</field>
+            <field name="sequence">100</field>
+        </record>
+        <record id="item_type_pet_food" model="alfiafy.item.type">
+            <field name="name">Pet Food</field>
+            <field name="name_ar">طعام الحيوانات الأليفة</field>
+            <field name="sequence">110</field>
+        </record>
+    </data>
+</odoo>

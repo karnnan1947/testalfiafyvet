@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from odoo import Command
+from odoo.exceptions import AccessError
 from odoo.tests import TransactionCase, new_test_user, tagged
 
 
@@ -14,12 +15,13 @@ class TestAlfiafyProductBase(TransactionCase):
         cls.supplier = Partner.create({'name': 'Test Vet Distribution', 'is_company': True})
         cls.camel = cls.env.ref('alfiafy_product_base.species_camel')
         cls.horse = cls.env.ref('alfiafy_product_base.species_horse')
+        cls.item_type_medicine = cls.env.ref('alfiafy_product_base.item_type_medicine')
         cls.product = cls.env['product.product'].create({
             'name': 'Ivermectin 1% Injection 50ml (test)',
             'name_ar': 'ايفرمكتين ١٪ حقن ٥٠ مل',
             'active_ingredient': 'Ivermectin',
             'target_species_ids': [Command.set([cls.camel.id, cls.horse.id])],
-            'vet_item_type': 'medicine',
+            'vet_item_type': cls.item_type_medicine.id,
             'dosage_form': 'injection',
             'strength': '1% w/v',
             'storage_condition': 'room',
@@ -125,3 +127,37 @@ class TestAlfiafyProductBase(TransactionCase):
         self.assertIn('name="phone_2"', views['views']['list']['arch'])
         self.assertIn('name="phone_3"', views['views']['list']['arch'])
         self.assertIn('name="branch_tag_id"', views['views']['list']['arch'])
+
+    def test_08_item_type_configurable_and_access_rights(self):
+        ItemType = self.env['alfiafy.item.type']
+        vaccine_type = self.env.ref('alfiafy_product_base.item_type_vaccine')
+        self.assertTrue(vaccine_type.is_cold_chain)
+        self.assertTrue(self.env.ref('alfiafy_product_base.item_type_fluids'))
+        self.assertTrue(self.env.ref('alfiafy_product_base.item_type_medical_consumable'))
+        self.assertTrue(self.env.ref('alfiafy_product_base.item_type_pet_accessory'))
+        self.assertTrue(self.env.ref('alfiafy_product_base.item_type_hygiene'))
+
+        # Regular user can read item types but cannot create, edit, or delete them
+        as_branch = ItemType.with_user(self.branch_user)
+        self.assertIn(self.item_type_medicine.id, as_branch.search([]).ids)
+        with self.assertRaises(AccessError):
+            as_branch.create({'name': 'Unauthorized Type'})
+        with self.assertRaises(AccessError):
+            self.item_type_medicine.with_user(self.branch_user).write({'name': 'Edited'})
+        with self.assertRaises(AccessError):
+            self.item_type_medicine.with_user(self.branch_user).unlink()
+
+        # Product/Inventory manager can create and edit item types
+        manager_user = new_test_user(
+            self.env, login='alf_prod_mgr', name='Product Manager',
+            groups='base.group_user,product.group_product_manager')
+        custom_type = ItemType.with_user(manager_user).create({
+            'name': 'Diagnostic Kit',
+            'name_ar': 'طقم تشخيص',
+            'sequence': 120,
+        })
+        self.product.product_tmpl_id.vet_item_type = custom_type
+        self.assertIn(
+            self.product.product_tmpl_id,
+            self.env['product.template'].search([('vet_item_type', '=', custom_type.id)]),
+        )

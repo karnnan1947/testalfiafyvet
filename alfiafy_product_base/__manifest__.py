@@ -29,8 +29,10 @@ module depends on it.
     ],
     'data': [
         'security/ir.access.csv',
+        'data/item_type_data.xml',
         'data/target_species_data.xml',
         'data/partner_tag_data.xml',
+        'views/item_type_views.xml',
         'views/target_species_views.xml',
         'views/product_template_views.xml',
         'views/res_partner_views.xml',
