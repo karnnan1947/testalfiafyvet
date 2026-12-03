@@ -28,6 +28,7 @@ BRD 1.6 customization #1 (branch-wise profit tracking) and 1.7 #1 / #3:
     'depends': [
         'account',
         'point_of_sale',
+        'pos_stock',
         'analytic',
         'alfiafy_product_base',
     ],

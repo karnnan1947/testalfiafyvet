@@ -126,3 +126,90 @@ class TestBranchKpi(TestPoSCommon):
         # no sales in the previous month: no growth figure
         july = self._target(date(2025, 7, 1), date(2025, 7, 31), 2000.0)
         self.assertEqual(july.mom_growth_rate, 0.0)
+
+    def _setup_real_time_product(self, name='Realtime Vet Item', sale_price=100.0, cost=60.0):
+        Account = self.env['account.account']
+        stock_val_acc = Account.create({
+            'name': 'Test Stock Valuation',
+            'code': 'TSTV01',
+            'account_type': 'asset_current',
+        })
+        expense_acc = Account.create({
+            'name': 'Test COGS Expense',
+            'code': 'TEXP01',
+            'account_type': 'expense',
+        })
+        income_acc = Account.create({
+            'name': 'Test Sales Income',
+            'code': 'TINC01',
+            'account_type': 'income',
+        })
+        rt_categ = self.env['product.category'].create({
+            'name': 'Vet Real-Time Test',
+            'property_cost_method': 'standard',
+            'property_valuation': 'real_time',
+            'property_stock_valuation_account_id': stock_val_acc.id,
+            'property_account_expense_categ_id': expense_acc.id,
+            'property_account_income_categ_id': income_acc.id,
+        })
+        product = self.create_product(name, rt_categ, sale_price, standard_price=cost)
+        product.is_storable = True
+        stock_loc = self.config.picking_type_id.default_location_src_id
+        self.env['stock.quant']._update_available_quantity(product, stock_loc, 50)
+        return product, expense_acc, stock_val_acc
+
+    def test_05_session_closing_cogs_tagged_with_branch(self):
+        """Session closing COGS expense lines carry branch analytic; stock asset stays untagged."""
+        product, expense_acc, stock_val_acc = self._setup_real_time_product()
+        self.config.analytic_account_id = self.branch_1
+        self.open_new_session()
+        now = fields.Datetime.to_string(fields.Datetime.now())
+        orders = self._sync_orders([(now, product, 2, False)])  # 200 revenue, 120 COGS
+        self.assertEqual(sum(orders.mapped('amount_total')), 200.0)
+        cash_pm = self.config.payment_method_ids.filtered(lambda pm: pm.type == 'cash')[:1]
+        self.pos_session.close_session_from_ui({cash_pm.id: 200.0})
+        self.assertEqual(self.pos_session.state, 'closed')
+
+        move = self.pos_session.sale_move_ids
+        self.assertEqual(len(move), 1)
+        expected_dist = {str(self.branch_1.id): 100.0}
+        revenue_lines = move.line_ids.filtered(
+            lambda l: l.display_type == 'product' and l.account_id.internal_group == 'income'
+        )
+        cogs_expense_lines = move.line_ids.filtered(lambda l: l.account_id == expense_acc)
+        stock_asset_lines = move.line_ids.filtered(lambda l: l.account_id == stock_val_acc)
+        self.assertTrue(revenue_lines)
+        self.assertTrue(cogs_expense_lines)
+        self.assertTrue(stock_asset_lines)
+
+        for line in revenue_lines | cogs_expense_lines:
+            self.assertEqual(line.analytic_distribution, expected_dist)
+        for line in stock_asset_lines:
+            self.assertFalse(line.analytic_distribution)
+
+        analytic_lines = (revenue_lines | cogs_expense_lines).analytic_line_ids
+        # Revenue +200.0, COGS -120.0 -> Net Branch Gross Profit = +80.0
+        self.assertAlmostEqual(sum(analytic_lines.mapped('amount')), 80.0)
+
+    def test_06_invoiced_pos_order_tagged_with_branch(self):
+        """Invoiced POS order tags both revenue and COGS with the register branch."""
+        product, expense_acc, _stock_val_acc = self._setup_real_time_product(
+            name='Invoiced Vet Item', sale_price=150.0, cost=90.0)
+        self.config.analytic_account_id = self.branch_1
+        customer = self.env['res.partner'].create({'name': 'Invoiced POS Customer', 'phone': '+974 5500 9999'})
+        self.open_new_session()
+        now = fields.Datetime.to_string(fields.Datetime.now())
+        result = self.env['pos.order'].sync_from_ui([
+            self.create_ui_order_data([(product, 1)], {'date_order': now}, customer=customer, is_invoiced=True)
+        ])
+        order = self.env['pos.order'].browse(result['pos.order'][0]['id'])
+        invoice = order.account_move
+        self.assertTrue(invoice and invoice.state == 'posted')
+        expected_dist = {str(self.branch_1.id): 100.0}
+        rev_lines = invoice.line_ids.filtered(lambda l: l.display_type == 'product')
+        cogs_exp_lines = invoice.line_ids.filtered(lambda l: l.account_id == expense_acc)
+        self.assertTrue(rev_lines)
+        self.assertTrue(cogs_exp_lines)
+        for line in rev_lines | cogs_exp_lines:
+            self.assertEqual(line.analytic_distribution, expected_dist)
+        self.assertAlmostEqual(sum((rev_lines | cogs_exp_lines).analytic_line_ids.mapped('amount')), 60.0)
