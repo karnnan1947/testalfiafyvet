@@ -30,8 +30,10 @@ module depends on it.
     'data': [
         'security/ir.access.csv',
         'data/target_species_data.xml',
+        'data/partner_tag_data.xml',
         'views/target_species_views.xml',
         'views/product_template_views.xml',
+        'views/res_partner_views.xml',
         'views/stock_quant_views.xml',
     ],
     'installable': True,

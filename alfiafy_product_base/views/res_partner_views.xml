@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Partner form: Arabic name under Contact name, Phone 2/3 under Phone, Branch Tag above Tags -->
+    <record id="view_partner_form_alfiafy" model="ir.ui.view">
+        <field name="name">res.partner.form.alfiafy.product.base</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet//h1" position="after">
+                <h4 class="mt-1">
+                    <field name="name_ar" placeholder="Arabic name / الاسم بالعربية"/>
+                </h4>
+            </xpath>
+            <xpath expr="//sheet//field[@name='phone']/.." position="after">
+                <label for="phone_2" class="d-md-none"/>
+                <div class="d-flex align-items-baseline w-md-50 gap-2">
+                    <i class="oi oi-filled d-none d-md-inline-flex" data-icon="phone" title="Phone 2"/>
+                    <field name="phone_2" widget="phone" placeholder="Phone 2"/>
+                </div>
+                <label for="phone_3" class="d-md-none"/>
+                <div class="d-flex align-items-baseline w-md-50 gap-2">
+                    <i class="oi oi-filled d-none d-md-inline-flex" data-icon="phone" title="Phone 3"/>
+                    <field name="phone_3" widget="phone" placeholder="Phone 3"/>
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='category_id']" position="before">
+                <field name="branch_tag_id" options="{'no_quick_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Partner simple form -->
+    <record id="view_partner_simple_form_alfiafy" model="ir.ui.view">
+        <field name="name">res.partner.simplified.form.alfiafy.product.base</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_simple_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[hasclass('oe_title')]/h1" position="after">
+                <field name="name_ar" placeholder="Arabic name / الاسم بالعربية"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Partner list -->
+    <record id="view_partner_tree_alfiafy" model="ir.ui.view">
+        <field name="name">res.partner.list.alfiafy.product.base</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='display_name']" position="after">
+                <field name="name_ar" optional="show"/>
+            </xpath>
+            <xpath expr="//field[@name='phone']" position="after">
+                <field name="phone_2" class="o_force_ltr" optional="hide"/>
+                <field name="phone_3" class="o_force_ltr" optional="hide"/>
+            </xpath>
+            <xpath expr="//field[@name='category_id']" position="before">
+                <field name="branch_tag_id" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Partner search -->
+    <record id="view_res_partner_filter_alfiafy" model="ir.ui.view">
+        <field name="name">res.partner.select.alfiafy.product.base</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_res_partner_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="name_ar"/>
+            </xpath>
+            <xpath expr="//field[@name='email']" position="after">
+                <field name="phone_2"/>
+                <field name="phone_3"/>
+            </xpath>
+            <xpath expr="//field[@name='category_id']" position="after">
+                <field name="branch_tag_id"/>
+            </xpath>
+            <xpath expr="//filter[@name='group_company']" position="after">
+                <filter name="group_branch_tag" string="Branch Tag" context="{'group_by': 'branch_tag_id'}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

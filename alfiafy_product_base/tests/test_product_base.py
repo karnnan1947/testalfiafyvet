@@ -98,3 +98,30 @@ class TestAlfiafyProductBase(TransactionCase):
             self.assertIn('name="active_ingredient"', arch)
             self.assertIn('name="manufacturer_id"', arch)
             self.assertEqual('name="standard_price"' in arch, sees_cost)
+
+    def test_07_partner_arabic_name_and_branch_tag(self):
+        Partner = self.env['res.partner']
+        al_khor_tag = self.env.ref('alfiafy_product_base.partner_tag_al_khor')
+        customer = Partner.create({
+            'name': 'Ahmed Al-Mohandi (test)',
+            'name_ar': 'أحمد المهندي',
+            'branch_tag_id': al_khor_tag.id,
+            'phone': '+974 5589 9199',
+            'phone_2': '+974 5500 1122',
+            'phone_3': '+974 5500 3344',
+        })
+        self.assertIn(al_khor_tag, customer.category_id, "Branch Tag should sync into Tags")
+        self.assertEqual(customer.phone_2, '+974 5500 1122')
+        self.assertEqual(customer.phone_3, '+974 5500 3344')
+        self.assertIn(customer, Partner.search([('name_ar', 'ilike', 'المهندي')]))
+        found_ids = [pid for pid, _label in Partner.name_search('أحمد المهندي')]
+        self.assertIn(customer.id, found_ids, "Arabic name should be searchable via name_search")
+        views = Partner.get_views([(False, 'form'), (False, 'list'), (False, 'search')])
+        self.assertIn('name="name_ar"', views['views']['form']['arch'])
+        self.assertIn('name="phone_2"', views['views']['form']['arch'])
+        self.assertIn('name="phone_3"', views['views']['form']['arch'])
+        self.assertIn('name="branch_tag_id"', views['views']['form']['arch'])
+        self.assertIn('name="name_ar"', views['views']['list']['arch'])
+        self.assertIn('name="phone_2"', views['views']['list']['arch'])
+        self.assertIn('name="phone_3"', views['views']['list']['arch'])
+        self.assertIn('name="branch_tag_id"', views['views']['list']['arch'])
