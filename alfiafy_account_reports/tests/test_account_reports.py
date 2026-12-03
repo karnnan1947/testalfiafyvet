@@ -66,6 +66,7 @@ class TestBranchKpi(TestPoSCommon):
 
         move = self.pos_session.sale_move_ids
         self.assertEqual(len(move), 1)
+        self.assertAlmostEqual(move.amount_total, 1150.0)
         self.assertEqual(move.state, 'posted')
         revenue_lines = move.line_ids.filtered(lambda line: line.display_type == 'product')
         self.assertTrue(revenue_lines)
@@ -172,6 +173,8 @@ class TestBranchKpi(TestPoSCommon):
 
         move = self.pos_session.sale_move_ids
         self.assertEqual(len(move), 1)
+        self.assertAlmostEqual(move.amount_untaxed, 200.0)
+        self.assertAlmostEqual(move.amount_total, 200.0)
         expected_dist = {str(self.branch_1.id): 100.0}
         revenue_lines = move.line_ids.filtered(
             lambda l: l.display_type == 'product' and l.account_id.internal_group == 'income'

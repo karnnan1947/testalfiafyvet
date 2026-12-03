@@ -28,9 +28,6 @@ class PosSession(models.Model):
             if isinstance(cmd, (list, tuple)) and len(cmd) == 3 and cmd[0] == Command.CREATE:
                 vals = cmd[2]
                 if vals.get('account_id') in expense_ids:
-                    # Keep COGS lines out of `display_type='product'` so
-                    # account.move.line._compute_analytic_distribution() does not wipe it.
-                    vals.setdefault('display_type', 'cogs')
                     vals['analytic_distribution'] = {
                         **(vals.get('analytic_distribution') or {}),
                         **distribution,
