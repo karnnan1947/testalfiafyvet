@@ -42,7 +42,8 @@
                     #pos-receipt .alf-r .alf-ar-inl { font-size: 0.72em; font-weight: normal; }
                     #pos-receipt .alf-r .alf-items { margin-top: 0.2em; border-bottom: 2px solid #000000; }
                     #pos-receipt .alf-r .alf-items th { font-weight: bold; font-size: 0.94em; text-align: left; vertical-align: bottom; padding: 0.2em 0; border-bottom: 2px solid #000000; }
-                    #pos-receipt .alf-r .alf-items td { font-size: 0.94em; vertical-align: top; padding: 0.4em 0 0.35em 0; }
+                    #pos-receipt .alf-r .alf-items td { font-size: 0.94em; vertical-align: top; padding: 0.28em 0 0.24em 0; }
+                    #pos-receipt .alf-r .alf-items td.alf-item .alf-item-ar { font-size: 0.88em; line-height: 1.15; margin: 0.04em 0 0.06em 0; text-align: left; }
                     #pos-receipt .alf-r .alf-items .alf-no { width: 9%; }
                     #pos-receipt .alf-r .alf-items .alf-num { text-align: right; white-space: nowrap; padding-left: 0.6em; }
                     #pos-receipt .alf-r .alf-items tr.alf-child td { padding-top: 0; font-size: 0.85em; }
@@ -133,6 +134,7 @@
                                 <td class="alf-no" t-out="line['alf_no']"/>
                                 <td class="alf-item">
                                     <div t-out="line['alf_name']"/>
+                                    <div t-if="line['alf_name_ar']" class="alf-item-ar" dir="rtl" t-out="line['alf_name_ar']"/>
                                     <div t-if="line['alf_uom']" class="alf-small" t-out="line['alf_uom']"/>
                                     <div t-if="line['alf_discount'] and not conditions['basic_receipt']" class="alf-small">Discount <t t-out="line['alf_discount']"/>% / <span class="alf-ar-inl">خصم</span></div>
                                     <t t-foreach="line['alf_lots']" t-as="lot">

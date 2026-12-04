@@ -31,6 +31,10 @@
                                 <label for="pos_alf_receipt_mono_logo" string="Logo in black" class="col-lg-4 o_light_label"/>
                                 <field name="pos_alf_receipt_mono_logo" class="col-lg-8"/>
                             </div>
+                            <div class="row">
+                                <label for="pos_alf_receipt_show_lots" string="Show lot numbers" class="col-lg-4 o_light_label"/>
+                                <field name="pos_alf_receipt_show_lots" class="col-lg-8"/>
+                            </div>
                         </div>
                     </setting>
                     <setting id="alf_receipt_qr_code" string="QR Code"

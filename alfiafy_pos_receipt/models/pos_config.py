@@ -42,6 +42,10 @@ class PosConfig(models.Model):
         string="Print Logo in Black",
         help="Print every pixel of the logo in black (best for thermal printers). "
              "Use a logo with a transparent background.")
+    alf_receipt_show_lots = fields.Boolean(
+        string="Show Lot / Serial Numbers on Receipt", default=True,
+        help="When enabled, unique lot / serial numbers are printed once per combined item row. "
+             "Disable to hide lot / serial numbers on customer receipts.")
     alf_receipt_qr_mode = fields.Selection(
         selection=[
             ('none', "No QR code"),

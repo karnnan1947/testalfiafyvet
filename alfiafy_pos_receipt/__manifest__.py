@@ -35,6 +35,7 @@ WhatsApp / e-mail), fed by the same keys from Python and JavaScript.
     'license': 'OPL-1',
     'depends': [
         'point_of_sale',
+        'alfiafy_product_base',
     ],
     'data': [
         'receipt/pos_order_receipt.xml',

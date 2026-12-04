@@ -17,6 +17,8 @@ class ResConfigSettings(models.TransientModel):
         related='pos_config_id.alf_receipt_branch_name', readonly=False)
     pos_alf_receipt_mono_logo = fields.Boolean(
         related='pos_config_id.alf_receipt_mono_logo', readonly=False)
+    pos_alf_receipt_show_lots = fields.Boolean(
+        related='pos_config_id.alf_receipt_show_lots', readonly=False)
     pos_alf_receipt_qr_mode = fields.Selection(
         related='pos_config_id.alf_receipt_qr_mode', readonly=False)
     pos_alf_receipt_qr_url = fields.Char(

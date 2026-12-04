@@ -170,3 +170,64 @@ class TestAlfiafyPosReceipt(TestPoSCommon):
         box = self.env['uom.uom'].create({'name': 'Box of 10 (receipt test)', 'relative_factor': 10, 'relative_uom_id': unit.id})
         order = self._order([{'product': self.oxy, 'quantity': 1, 'product_uom_id': box.id}])
         self.assertEqual(order.order_receipt_generate_data()['lines'][0]['alf_uom'], 'Box of 10 (receipt test)')
+
+    def test_08_combine_same_product_lines_across_lots(self):
+        tracked_product = self.create_product(
+            'Kepromec Inj 100ml (lot test)', self.ivermectin.categ_id, 45.0
+        )
+        tracked_product.tracking = 'lot'
+        order = self._order([
+            {'product': tracked_product, 'quantity': 1, 'pack_lot_ids': [(0, 0, {'lot_name': '373171'})]},
+            {'product': tracked_product, 'quantity': 1, 'pack_lot_ids': [(0, 0, {'lot_name': '373171'})]},
+            {'product': tracked_product, 'quantity': 1, 'pack_lot_ids': [(0, 0, {'lot_name': '999999'})]},
+            {'product': tracked_product, 'quantity': 1, 'discount': 10.0, 'pack_lot_ids': [(0, 0, {'lot_name': '373171'})]},
+            {'product': self.oxy, 'quantity': 2},
+        ])
+        data = order.order_receipt_generate_data()
+        visible = [line for line in data['lines'] if not line['alf_skip']]
+        skipped = [line for line in data['lines'] if line['alf_skip']]
+        self.assertEqual(len(visible), 3)
+        self.assertEqual(len(skipped), 2)
+        self.assertEqual([line['alf_no'] for line in visible], [1, 2, 3])
+
+        combined_iver, disc_iver, oxy = visible
+        self.assertEqual(combined_iver['alf_qty'], '3')
+        self.assertEqual(combined_iver['alf_price'], '45.00')
+        self.assertEqual(combined_iver['alf_total'], '135.00')
+        self.assertEqual(combined_iver['alf_lots'], ['Lot 373171', 'Lot 999999'])
+        self.assertEqual(disc_iver['alf_qty'], '1')
+        self.assertEqual(disc_iver['alf_discount'], '10')
+        self.assertEqual(oxy['alf_qty'], '2')
+
+        # 135 + 45 + 110 = 290 subtotal; 4.50 discount -> 285.50 total
+        self.assertEqual(data['alf']['subtotal'], self._money(order, '290.00'))
+        self.assertEqual(data['alf']['discount'], self._money(order, '-4.50'))
+        self.assertEqual(data['alf']['total'], self._money(order, '285.50'))
+
+        # Hiding lots removes them from the receipt output while keeping lines combined
+        self.config.alf_receipt_show_lots = False
+        hidden_data = order.order_receipt_generate_data()
+        hidden_visible = [line for line in hidden_data['lines'] if not line['alf_skip']]
+        self.assertEqual(len(hidden_visible), 3)
+        self.assertEqual(hidden_visible[0]['alf_lots'], [])
+        html = str(order.order_receipt_generate_html())
+        self.assertNotIn('Lot 373171', html)
+        self.assertNotIn('Lot 999999', html)
+
+    def test_09_product_arabic_name_on_receipt(self):
+        self.assertIn(
+            'name_ar',
+            self.env['product.template']._load_pos_data_fields(self.config),
+        )
+        self.ivermectin.product_tmpl_id.name_ar = 'إيفرمكتين 1%'
+        self.oxy.product_tmpl_id.name_ar = '   '
+
+        order = self._order()
+        data = order.order_receipt_generate_data()
+        iver_line, oxy_line = data['lines']
+        self.assertEqual(iver_line['alf_name_ar'], 'إيفرمكتين 1%')
+        self.assertFalse(oxy_line['alf_name_ar'])
+
+        html = str(order.order_receipt_generate_html())
+        self.assertIn('إيفرمكتين 1%', html)
+        self.assertEqual(html.count('class="alf-item-ar"'), 1)

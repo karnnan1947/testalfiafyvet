@@ -140,33 +140,98 @@ class PosOrderReceipt(models.AbstractModel):
         Price / Total columns are before discount, so that the Total column adds
         up to the Sub Total and Sub Total - Discount = TOTAL. Global discount
         lines (pos_discount) are not listed: they are part of the discount.
+        Non-combo product lines with identical product, UoM, name, unit price,
+        discount and note are combined into one receipt row across lots.
         """
         config = self.config_id
         tax_included = config.iface_tax_included == 'total'
+        show_lots = config.alf_receipt_show_lots
         discount_product = config.discount_product_id if 'discount_product_id' in config._fields else False
         number = 0
         subtotal = net_total = global_discount = 0.0
+        groups = {}
         for data, line in zip(receipt_lines, self.lines):
             is_child = bool(line.combo_parent_id)
+            is_combo_parent = bool(line.combo_line_ids)
             is_global_discount = bool(discount_product) and line.product_id == discount_product
             gross = 0.0 if is_child else line._get_price_no_discount(config)
             net = 0.0 if is_child else self._alf_line_net(line, tax_included)
             if is_global_discount:
                 global_discount += net
             elif not is_child:
-                number += 1
                 subtotal += gross
                 net_total += net
+
             uom = line.product_uom_id
+            product_tmpl = line.product_id.product_tmpl_id
+            alf_name = line.full_product_name or line.product_id.with_context(display_default_code=False).display_name
+            alf_name_ar = (
+                (product_tmpl.name_ar or '').strip() or False
+                if 'name_ar' in product_tmpl._fields
+                else False
+            )
+            lots = list(dict.fromkeys(data.get('lot_names') or []))
+
+            if not is_child and not is_global_discount and not is_combo_parent:
+                unit_price = round(gross / line.qty, 6) if line.qty else 0.0
+                key = (
+                    line.product_id.id or 0,
+                    uom.id if uom else 0,
+                    alf_name or '',
+                    alf_name_ar or '',
+                    unit_price,
+                    round(line.discount or 0.0, 2),
+                    (data.get('customer_note') or '').strip(),
+                    1 if line.qty >= 0 else -1,
+                )
+                if key in groups:
+                    group = groups[key]
+                    group['qty'] += line.qty
+                    group['gross'] += gross
+                    for lot in lots:
+                        if lot not in group['lots']:
+                            group['lots'].append(lot)
+                    group['data'].update({
+                        'alf_qty': alf_number(group['qty']),
+                        'alf_price': self._alf_amount(group['gross'] / group['qty']) if group['qty'] else '',
+                        'alf_total': self._alf_amount(group['gross']),
+                        'alf_lots': list(group['lots']) if show_lots else [],
+                    })
+                    data.update({
+                        'alf_skip': True,
+                        'alf_child': False,
+                        'alf_no': '',
+                        'alf_name': alf_name,
+                        'alf_name_ar': False,
+                        'alf_qty': '',
+                        'alf_uom': False,
+                        'alf_discount': False,
+                        'alf_lots': [],
+                        'alf_price': '',
+                        'alf_total': '',
+                    })
+                    continue
+
+                number += 1
+                groups[key] = {
+                    'data': data,
+                    'qty': line.qty,
+                    'gross': gross,
+                    'lots': lots,
+                }
+            elif not is_child and not is_global_discount:
+                number += 1
+
             data.update({
                 'alf_skip': is_global_discount,
                 'alf_child': is_child,
                 'alf_no': number if not (is_child or is_global_discount) else '',
-                'alf_name': line.full_product_name or line.product_id.with_context(display_default_code=False).display_name,
+                'alf_name': alf_name,
+                'alf_name_ar': alf_name_ar if not is_global_discount else False,
                 'alf_qty': alf_number(line.qty),
                 'alf_uom': uom.name if uom and uom != line.product_id.uom_id else False,
                 'alf_discount': alf_number(line.discount, 2) if line.discount and not is_child else False,
-                'alf_lots': data.get('lot_names') or [],
+                'alf_lots': lots if (show_lots and not is_global_discount) else [],
                 'alf_price': self._alf_amount(gross / line.qty) if line.qty and not is_child else '',
                 'alf_total': self._alf_amount(gross) if not is_child else '',
             })

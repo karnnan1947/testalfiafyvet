@@ -97,16 +97,21 @@ patch(GeneratePrinterData.prototype, {
      * Price / Total columns are before discount, so that the Total column adds
      * up to the Sub Total and Sub Total - Discount = TOTAL. Global discount
      * lines (pos_discount) are not listed: they are part of the discount.
+     * Non-combo product lines with identical product, UoM, name, unit price,
+     * discount and note are combined into one receipt row across lots.
      */
     alfLines(receiptLines) {
         const discountProductId = this.config.discount_product_id?.id;
+        const showLots = Boolean(this.config.alf_receipt_show_lots);
         let number = 0;
         let subtotal = 0;
         let netTotal = 0;
         let globalDiscount = 0;
+        const groups = new Map();
         receiptLines.forEach((data, index) => {
             const line = this.order.lines[index];
             const isChild = Boolean(line.combo_parent_id);
+            const isComboParent = Boolean(line.combo_line_ids?.length);
             const isGlobalDiscount =
                 Boolean(discountProductId) && line.product_id?.id === discountProductId;
             const gross = isChild ? 0 : line.displayPriceNoDiscount;
@@ -114,22 +119,79 @@ patch(GeneratePrinterData.prototype, {
             if (isGlobalDiscount) {
                 globalDiscount += net;
             } else if (!isChild) {
-                number += 1;
                 subtotal += gross;
                 netTotal += net;
             }
             // Unit sold (pos_multi_uom_price) when it is not the unit of the product
             const productUom = line.product_id.uom_id;
             const uom = line.getUnit?.() || productUom;
+            const alfName = line.getFullProductName();
+            const alfNameAr = (line.product_id?.product_tmpl_id?.name_ar || "").trim() || false;
+            const lots = [...new Set(data.lot_names || [])];
+
+            if (!isChild && !isGlobalDiscount && !isComboParent) {
+                const unitPrice = line.qty ? Math.round((gross / line.qty) * 1e6) / 1e6 : 0;
+                const key = JSON.stringify([
+                    line.product_id?.id || 0,
+                    uom?.id || 0,
+                    alfName || "",
+                    alfNameAr || "",
+                    unitPrice,
+                    Math.round((line.discount || 0) * 100) / 100,
+                    (data.customer_note || "").trim(),
+                    line.qty >= 0 ? 1 : -1,
+                ]);
+                if (groups.has(key)) {
+                    const group = groups.get(key);
+                    group.qty += line.qty;
+                    group.gross += gross;
+                    for (const lot of lots) {
+                        if (!group.lots.includes(lot)) {
+                            group.lots.push(lot);
+                        }
+                    }
+                    Object.assign(group.data, {
+                        alf_qty: alfNumber(group.qty),
+                        alf_price: group.qty ? this.alfAmount(group.gross / group.qty) : "",
+                        alf_total: this.alfAmount(group.gross),
+                        alf_lots: showLots ? [...group.lots] : [],
+                    });
+                    Object.assign(data, {
+                        alf_skip: true,
+                        alf_child: false,
+                        alf_no: "",
+                        alf_name: alfName,
+                        alf_name_ar: false,
+                        alf_qty: "",
+                        alf_uom: false,
+                        alf_discount: false,
+                        alf_lots: [],
+                        alf_price: "",
+                        alf_total: "",
+                    });
+                    return;
+                }
+                number += 1;
+                groups.set(key, {
+                    data,
+                    qty: line.qty,
+                    gross,
+                    lots,
+                });
+            } else if (!isChild && !isGlobalDiscount) {
+                number += 1;
+            }
+
             Object.assign(data, {
                 alf_skip: isGlobalDiscount,
                 alf_child: isChild,
                 alf_no: isChild || isGlobalDiscount ? "" : number,
-                alf_name: line.getFullProductName(),
+                alf_name: alfName,
+                alf_name_ar: isGlobalDiscount ? false : alfNameAr,
                 alf_qty: alfNumber(line.qty),
                 alf_uom: uom && productUom && uom.id !== productUom.id ? uom.name : false,
                 alf_discount: line.discount && !isChild ? alfNumber(line.discount, 2) : false,
-                alf_lots: data.lot_names || [],
+                alf_lots: showLots && !isGlobalDiscount ? lots : [],
                 alf_price: line.qty && !isChild ? this.alfAmount(gross / line.qty) : "",
                 alf_total: isChild ? "" : this.alfAmount(gross),
             });
