@@ -6,6 +6,7 @@ from datetime import timedelta
 from markupsafe import Markup, escape
 
 from odoo import Command, api, fields, models
+from odoo.exceptions import AccessError
 
 _logger = logging.getLogger(__name__)
 
@@ -15,14 +16,35 @@ EXPIRY_COLORS = {
     'near_expiry': ('#fff3cd', '#664d03'),   # orange: inside the alert window
 }
 
+EXPIRY_STATES = [
+    ('active', 'Active'),
+    ('near_expiry', 'Near Expiry'),
+    ('expired', 'Expired'),
+]
+
 
 class StockLot(models.Model):
     _inherit = 'stock.lot'
+
+    is_manually_expired = fields.Boolean(
+        string="Manually Expired", default=False, copy=False, tracking=True,
+        help="Set by a Stock Manager to mark this lot as expired before its expiration date.")
+    manual_expiry_reason = fields.Char(
+        string="Expiry Reason", copy=False, tracking=True,
+        help="Reason why this lot was manually marked as expired.")
+    expiry_state = fields.Selection(
+        EXPIRY_STATES, string="Status", compute='_compute_expiry_state',
+        store=True, index=True, default='active',
+        help="Active: beyond the product's alert window; Near Expiry: within the "
+             "product's Expiry Alert Window (days); Expired: past expiration date "
+             "or manually expired by a Stock Manager.")
 
     def _get_expiry_alert_state(self, now=None):
         """'expired', 'near_expiry' (inside the product's alert window, 180 days
         by default) or False."""
         self.ensure_one()
+        if self.is_manually_expired:
+            return 'expired'
         if not self.expiration_date:
             return False
         now = now or fields.Datetime.now()
@@ -32,6 +54,59 @@ class StockLot(models.Model):
         if self.expiration_date <= now + timedelta(days=window):
             return 'near_expiry'
         return False
+
+    @api.depends('expiration_date', 'is_manually_expired', 'product_id', 'product_id.expiry_alert_days')
+    def _compute_expiry_state(self):
+        now = fields.Datetime.now()
+        for lot in self:
+            lot.expiry_state = lot._get_expiry_alert_state(now) or 'active'
+
+    def _check_expiry_manager(self):
+        if not self.env.user.has_group('stock.group_stock_manager'):
+            raise AccessError(self.env._("Only a Stock Manager can manually expire or reactivate a lot."))
+
+    def action_mark_expired(self):
+        """Manually expire the selected lot(s) regardless of printed expiration date."""
+        self._check_expiry_manager()
+        for lot in self:
+            if not lot.is_manually_expired:
+                lot.is_manually_expired = True
+                lot.message_post(body=self.env._(
+                    "Lot manually marked as Expired by %(user)s%(reason)s.",
+                    user=self.env.user.name,
+                    reason=(f" ({lot.manual_expiry_reason})" if lot.manual_expiry_reason else ""),
+                ))
+        return True
+
+    def action_reactivate_lot(self):
+        """Clear manual expiry on the selected lot(s) and recompute status from dates."""
+        self._check_expiry_manager()
+        for lot in self:
+            if lot.is_manually_expired:
+                lot.is_manually_expired = False
+                lot.message_post(body=self.env._(
+                    "Manual expiry cleared by %(user)s (status: %(status)s).",
+                    user=self.env.user.name,
+                    status=dict(EXPIRY_STATES).get(lot.expiry_state, lot.expiry_state),
+                ))
+        return True
+
+    @api.model
+    def _cron_refresh_expiry_states(self):
+        """Daily: recompute stored expiry_state for lots whose dates have crossed
+        today or the product's near-expiry alert window."""
+        now = fields.Datetime.now()
+        lots = self.sudo().search([
+            '|', ('expiration_date', '!=', False), ('expiry_state', '!=', 'active'),
+        ])
+        by_target = defaultdict(lambda: self.env['stock.lot'])
+        for lot in lots:
+            target = lot._get_expiry_alert_state(now) or 'active'
+            if lot.expiry_state != target:
+                by_target[target] |= lot
+        for target, records in by_target.items():
+            records.write({'expiry_state': target})
+        return sum(len(records) for records in by_target.values())
 
     @api.model
     def _get_branch_alert_recipients(self, warehouse):
@@ -47,11 +122,12 @@ class StockLot(models.Model):
 
     @api.model
     def _cron_branch_near_expiry_alerts(self):
-        """Daily: one digest per warehouse of its near-expiry and expired lots,
-        sent only to that branch's users and to management."""
+        """Daily: refresh lot expiry states, then send one digest per warehouse
+        of its near-expiry and expired lots to that branch's users and management."""
+        self._cron_refresh_expiry_states()
         now = fields.Datetime.now()
         quants = self.env['stock.quant'].sudo().search([
-            ('lot_id.expiration_date', '!=', False),
+            '|', ('lot_id.expiration_date', '!=', False), ('lot_id.is_manually_expired', '=', True),
             ('location_id.usage', '=', 'internal'),
             ('quantity', '>', 0),
         ])
@@ -66,7 +142,11 @@ class StockLot(models.Model):
             if not recipients:
                 _logger.warning("Near-expiry alert: no recipient for %s", warehouse.name)
                 continue
-            lines.sort(key=lambda line: (line[1] != 'expired', line[0].lot_id.expiration_date))
+            lines.sort(key=lambda line: (
+                line[1] != 'expired',
+                not line[0].lot_id.expiration_date,
+                line[0].lot_id.expiration_date or now,
+            ))
             expired = sum(1 for _quant, state in lines if state == 'expired')
             mails |= self.env['mail.mail'].sudo().create({
                 'subject': self.env._("[Stock Alert] %(wh)s: %(near)s near-expiry and %(expired)s expired lot(s)",
@@ -84,7 +164,12 @@ class StockLot(models.Model):
         for quant, state in lines:
             lot = quant.lot_id
             bg, fg = EXPIRY_COLORS[state]
-            days = (lot.expiration_date.date() - now.date()).days
+            if lot.expiration_date:
+                days = (lot.expiration_date.date() - now.date()).days
+                exp_str = lot.expiration_date.date().strftime('%d/%m/%Y')
+            else:
+                days = '—'
+                exp_str = '—'
             label = self.env._("Expired") if state == 'expired' else self.env._("Near expiry")
             rows.append(Markup(
                 '<tr style="background-color:%s;color:%s;">'
@@ -93,7 +178,7 @@ class StockLot(models.Model):
                 '<td style="padding:4px 8px;">%s</td><td style="padding:4px 8px;text-align:right;">%s</td>'
                 '<td style="padding:4px 8px;font-weight:bold;">%s</td></tr>') % (
                 bg, fg, quant.product_id.display_name, lot.name, quant.location_id.display_name,
-                quant.quantity, quant.product_id.uom_id.name, lot.expiration_date.date().strftime('%d/%m/%Y'), days, label))
+                quant.quantity, quant.product_id.uom_id.name, exp_str, days, label))
         header = ''.join('<th style="padding:4px 8px;text-align:left;">%s</th>' % escape(h) for h in (
             self.env._("Product"), self.env._("Lot"), self.env._("Location"), self.env._("Quantity"),
             self.env._("Expiry Date"), self.env._("Days Left"), self.env._("Status")))

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_production_lot_tree_alfiafy_expiry_status" model="ir.ui.view">
+        <field name="name">stock.lot.list.alfiafy.expiry.status</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="product_expiry.view_production_lot_view_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//list" position="attributes">
+                <attribute name="decoration-danger">expiry_state == 'expired'</attribute>
+            </xpath>
+            <xpath expr="//field[@name='expiration_date']" position="after">
+                <field name="expiry_state" widget="badge" optional="show"
+                       decoration-success="expiry_state == 'active'"
+                       decoration-warning="expiry_state == 'near_expiry'"
+                       decoration-danger="expiry_state == 'expired'"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_production_lot_form_alfiafy_expiry_status" model="ir.ui.view">
+        <field name="name">stock.lot.form.alfiafy.expiry.status</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="stock.view_production_lot_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <header>
+                    <button name="action_mark_expired" type="object" string="Mark as Expired"
+                            class="btn-danger" groups="stock.group_stock_manager"
+                            invisible="expiry_state == 'expired'"/>
+                    <button name="action_reactivate_lot" type="object" string="Reactivate Lot"
+                            class="btn-secondary" groups="stock.group_stock_manager"
+                            invisible="not is_manually_expired"/>
+                    <field name="expiry_state" widget="statusbar"
+                           statusbar_visible="active,near_expiry,expired"/>
+                </header>
+            </xpath>
+            <xpath expr="//group[@name='inventory_group']" position="inside">
+                <field name="is_manually_expired" readonly="1" invisible="not is_manually_expired"/>
+                <field name="manual_expiry_reason"
+                       groups="stock.group_stock_manager"
+                       placeholder="Reason for manual expiry (e.g. damaged, recall)..."
+                       invisible="expiry_state == 'expired' and not is_manually_expired"/>
+                <field name="manual_expiry_reason"
+                       groups="!stock.group_stock_manager"
+                       readonly="1"
+                       invisible="not is_manually_expired"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="search_product_lot_filter_alfiafy_expiry_status" model="ir.ui.view">
+        <field name="name">stock.lot.search.alfiafy.expiry.status</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="stock.search_product_lot_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='product_id']" position="after">
+                <field name="expiry_state"/>
+                <separator/>
+                <filter string="Active Lots" name="expiry_active" domain="[('expiry_state', '=', 'active')]"/>
+                <filter string="Near Expiry" name="expiry_near" domain="[('expiry_state', '=', 'near_expiry')]"/>
+                <filter string="Expired Lots" name="expiry_expired" domain="[('expiry_state', '=', 'expired')]"/>
+            </xpath>
+            <xpath expr="//filter[@name='group_by_product']" position="after">
+                <filter string="Status" name="group_by_expiry_state" domain="[]"
+                        context="{'group_by': 'expiry_state'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_mark_lots_expired" model="ir.actions.server">
+        <field name="name">Mark as Expired</field>
+        <field name="model_id" ref="stock.model_stock_lot"/>
+        <field name="binding_model_id" ref="stock.model_stock_lot"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="group_ids" eval="[Command.link(ref('stock.group_stock_manager'))]"/>
+        <field name="state">code</field>
+        <field name="code">records.action_mark_expired()</field>
+    </record>
+</odoo>

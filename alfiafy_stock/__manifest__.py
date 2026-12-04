@@ -44,6 +44,7 @@ BRD 1.5 points #14, #15, #16, #18, #19, #20 and #28:
         'data/cron_data.xml',
         'views/product_template_views.xml',
         'views/res_users_views.xml',
+        'views/stock_lot_views.xml',
         'views/stock_picking_views.xml',
         'views/stock_quant_views.xml',
         'views/stock_scrap_views.xml',

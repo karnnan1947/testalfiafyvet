@@ -535,3 +535,109 @@ class TestAlfiafyStock(TransactionCase):
         self.assertEqual((lot_scrap.state, lot_scrap.approval_status), ('draft', 'approved'))
         lot_scrap.action_scrap()
         self.assertEqual(lot_scrap.state, 'done')
+
+    def test_17_lot_expiry_status_and_manual_expire(self):
+        product = self.env['product.product'].create({
+            'name': 'Enrofloxacin 10% (status test)',
+            'is_storable': True,
+            'tracking': 'lot',
+            'use_expiration_date': True,
+            'expiry_alert_days': 30,
+        })
+        now = fields.Datetime.now()
+        Lot = self.env['stock.lot']
+
+        lot_active = Lot.create({
+            'name': 'ST-ACTIVE', 'product_id': product.id,
+            'expiration_date': now + timedelta(days=90),
+        })
+        lot_near = Lot.create({
+            'name': 'ST-NEAR', 'product_id': product.id,
+            'expiration_date': now + timedelta(days=15),
+        })
+        product_no_exp = self.env['product.product'].create({
+            'name': 'Bandage Roll (no expiry date test)',
+            'is_storable': True,
+            'tracking': 'lot',
+            'use_expiration_date': False,
+        })
+        lot_exp = Lot.create({
+            'name': 'ST-EXP', 'product_id': product.id,
+            'expiration_date': now - timedelta(days=2),
+        })
+        lot_no_date = Lot.create({'name': 'ST-NODATE', 'product_id': product_no_exp.id})
+
+        self.assertEqual(lot_active.expiry_state, 'active')
+        self.assertEqual(lot_near.expiry_state, 'near_expiry')
+        self.assertEqual(lot_exp.expiry_state, 'expired')
+        self.assertEqual(lot_no_date.expiry_state, 'active')
+
+        # Quant mirrors lot_expiry_state
+        quant = self.env['stock.quant']._update_available_quantity(
+            product, self.branch1.lot_stock_id, 5, lot_id=lot_active)
+        quant = self.env['stock.quant'].search([
+            ('product_id', '=', product.id),
+            ('location_id', '=', self.branch1.lot_stock_id.id),
+            ('lot_id', '=', lot_active.id),
+        ])
+        self.assertEqual(quant.lot_expiry_state, 'active')
+
+        # Non-manager cannot manually expire
+        with self.assertRaises(AccessError):
+            lot_active.with_user(self.branch1_user).action_mark_expired()
+
+        # Stock manager manually expires an active lot with reason
+        lot_active.with_user(self.manager).write({'manual_expiry_reason': 'Cold-chain breach'})
+        lot_active.with_user(self.manager).action_mark_expired()
+        self.assertTrue(lot_active.is_manually_expired)
+        self.assertEqual(lot_active.expiry_state, 'expired')
+        self.assertEqual(quant.lot_expiry_state, 'expired')
+
+        # Manually expired lot without expiration_date does not crash daily digest
+        self.env['stock.quant']._update_available_quantity(
+            product_no_exp, self.branch1.lot_stock_id, 2, lot_id=lot_no_date)
+        lot_no_date.with_user(self.manager).action_mark_expired()
+        self.assertEqual(lot_no_date.expiry_state, 'expired')
+        mails = Lot._cron_branch_near_expiry_alerts()
+        mail = mails.filtered(lambda m: self.branch1.name in m.subject)
+        self.assertIn('ST-NODATE', mail.body_html)
+
+        # Reactivate restores date-based status
+        lot_active.with_user(self.manager).action_reactivate_lot()
+        self.assertFalse(lot_active.is_manually_expired)
+        self.assertEqual(lot_active.expiry_state, 'active')
+
+    def test_18_lot_expiry_status_cron_refresh(self):
+        product = self.env['product.product'].create({
+            'name': 'Tylosin 20% (cron status test)',
+            'is_storable': True,
+            'tracking': 'lot',
+            'use_expiration_date': True,
+            'expiry_alert_days': 60,
+        })
+        now = fields.Datetime.now()
+        lot = self.env['stock.lot'].create({
+            'name': 'CRON-LOT-01',
+            'product_id': product.id,
+            'expiration_date': now + timedelta(days=120),
+        })
+        self.assertEqual(lot.expiry_state, 'active')
+
+        # Simulate passage of time without triggering ORM @api.depends
+        self.env.cr.execute(
+            "UPDATE stock_lot SET expiration_date = %s WHERE id = %s",
+            (now + timedelta(days=20), lot.id),
+        )
+        lot.invalidate_recordset(['expiration_date', 'expiry_state'])
+        self.assertEqual(lot.expiry_state, 'active')
+
+        self.env['stock.lot']._cron_refresh_expiry_states()
+        self.assertEqual(lot.expiry_state, 'near_expiry')
+
+        self.env.cr.execute(
+            "UPDATE stock_lot SET expiration_date = %s WHERE id = %s",
+            (now - timedelta(days=1), lot.id),
+        )
+        lot.invalidate_recordset(['expiration_date', 'expiry_state'])
+        self.env['stock.lot']._cron_refresh_expiry_states()
+        self.assertEqual(lot.expiry_state, 'expired')

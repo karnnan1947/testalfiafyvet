@@ -1,13 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <record id="view_stock_quant_tree_editable_alfiafy_stock" model="ir.ui.view">
+        <field name="name">stock.quant.list.editable.alfiafy.stock</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.view_stock_quant_tree_editable"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='lot_id']" position="after">
+                <field name="lot_expiry_state" widget="badge" optional="show"
+                       groups="stock.group_production_lot"
+                       decoration-success="lot_expiry_state == 'active'"
+                       decoration-warning="lot_expiry_state == 'near_expiry'"
+                       decoration-danger="lot_expiry_state == 'expired'"/>
+            </xpath>
+        </field>
+    </record>
+
     <record id="view_stock_quant_tree_inventory_editable_alfiafy_stock" model="ir.ui.view">
         <field name="name">stock.quant.inventory.list.editable.alfiafy.stock</field>
         <field name="model">stock.quant</field>
         <field name="inherit_id" ref="stock.view_stock_quant_tree_inventory_editable"/>
         <field name="arch" type="xml">
             <xpath expr="//list" position="attributes">
-                <attribute name="decoration-danger">variance_exceeded</attribute>
+                <attribute name="decoration-danger">variance_exceeded or lot_expiry_state == 'expired'</attribute>
             </xpath>
+            <field name="lot_id" position="after">
+                <field name="lot_expiry_state" widget="badge" optional="show"
+                       groups="stock.group_production_lot"
+                       decoration-success="lot_expiry_state == 'active'"
+                       decoration-warning="lot_expiry_state == 'near_expiry'"
+                       decoration-danger="lot_expiry_state == 'expired'"/>
+            </field>
             <field name="inventory_diff_quantity" position="after">
                 <field name="variance_exceeded" column_invisible="True"/>
                 <field name="variance_value" optional="show" invisible="not inventory_quantity_set"
@@ -28,6 +50,13 @@
             <filter name="to_apply" position="after">
                 <filter name="pending_variance_approval" string="Pending Variance Approvals"
                         domain="[('approval_state', '=', 'to_approve')]"/>
+                <separator/>
+                <filter string="Active Lot Status" name="lot_status_active"
+                        domain="[('lot_expiry_state', '=', 'active')]"/>
+                <filter string="Near Expiry Lot Status" name="lot_status_near_expiry"
+                        domain="[('lot_expiry_state', '=', 'near_expiry')]"/>
+                <filter string="Expired Lot Status" name="lot_status_expired"
+                        domain="[('lot_expiry_state', '=', 'expired')]"/>
             </filter>
         </field>
     </record>

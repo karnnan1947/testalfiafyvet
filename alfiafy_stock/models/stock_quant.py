@@ -24,6 +24,8 @@ class StockQuant(models.Model):
         ('to_approve', 'Waiting Approval'),
         ('approved', 'Approved'),
     ], string="Variance Approval", default='draft', copy=False, index=True)
+    lot_expiry_state = fields.Selection(
+        related='lot_id.expiry_state', string="Lot Status", store=True, readonly=True)
 
     @api.model
     def _get_variance_threshold(self):
