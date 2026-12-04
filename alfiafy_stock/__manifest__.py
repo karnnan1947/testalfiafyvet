@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': "Alfiafy Stock - Branch Transfers, Expiry Alerts & Stock Controls",
-    'version': '20.0.1.2.0',
+    'version': '20.0.1.3.0',
     'category': 'Inventory/Inventory',
     'summary': "DES00138 - Branch transfer limit and status tracking, delayed transit "
                "alerts, stock-take variance approval, branch near-expiry alerts, "

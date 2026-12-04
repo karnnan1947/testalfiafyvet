@@ -34,7 +34,7 @@ class StockLot(models.Model):
         help="Reason why this lot was manually marked as expired.")
     expiry_state = fields.Selection(
         EXPIRY_STATES, string="Status", compute='_compute_expiry_state',
-        store=True, index=True, default='active',
+        store=True, index=True,
         help="Active: beyond the product's alert window; Near Expiry: within the "
              "product's Expiry Alert Window (days); Expired: past expiration date "
              "or manually expired by a Stock Manager.")
